@@ -4,10 +4,12 @@ All notable changes to FlexTrainer. Format: [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 ### Added
+- When ChatGPT disagrees with the answer key you can settle it right away, in the practice feedback and the review view: **use ChatGPT's answer**, **keep my key** or **set the correct option(s) yourself**. Earlier answers to that question are graded again, so results and the session summary follow the new key. The exam page has "Keep my answer key" too; resolved questions show as "reviewed by you".
 - Pictures that belong to a question are imported and shown with it (practice, review and exam page): PDF (placed where the picture is drawn), Word, Markdown (`data:` URIs and http(s) URLs) and scraped pages. Add or remove pictures per question in the editor. ChatGPT sees the pictures when it checks a question (up to 3, skipped if the model refuses images). Logos repeated on many questions are ignored; big pictures are scaled to 1600 px; SVG is not accepted. Pictures live in the database, so backups include them.
 - New dependency: Pillow (picture validation and scaling).
 
 ### Fixed
+- Practice: a stray "null" was shown under questions without a picture.
 - Unraid Docker tab could not detect or apply updates: the image was published with OCI manifests, which GHCR does not serve to Unraid's Docker-only update check (HTTP 404). It is now published with Docker manifest types and the workflow verifies this after every push.
 - A corrupt Word file now gives a clear error instead of a server error.
 - Import: questions glued together are now split: unnumbered consecutive questions, and PDF/Word text where options, answers and the next question ended up on one line.

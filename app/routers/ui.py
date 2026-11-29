@@ -421,6 +421,7 @@ def edit_question(qid: int, body: QuestionIn, user: User = Depends(ui_user), db:
     q.fingerprint = parser.fingerprint(q.text, options, images.shas(db, q.images))
     q.verify_status, q.verify_note, q.verify_link = "unchecked", "", ""
     q.ai_correct_json, q.ai_answer, q.verified_at = "[]", "", None
+    _regrade(db, q)
     try:
         db.commit()
     except IntegrityError:
@@ -498,6 +499,14 @@ def verify_question(qid: int, user: User = Depends(throttled), db: Session = Dep
     return exams.question_json(q)
 
 
+def _regrade(db: Session, q: Question) -> None:
+    """After the answer key changed, grade every earlier answer to this question again."""
+    if q.qtype != "mc":
+        return
+    for a in db.query(Attempt).filter(Attempt.question_id == q.id, Attempt.skipped.is_(False)):
+        a.correct = exams.grade(q, json.loads(a.chosen_json or "[]"), None)
+
+
 @router.post("/questions/{qid}/accept-ai")
 def accept_ai(qid: int, user: User = Depends(ui_user), db: Session = Depends(get_db)):
     q = _question(db, qid)
@@ -508,6 +517,27 @@ def accept_ai(qid: int, user: User = Depends(ui_user), db: Session = Depends(get
     else:
         raise HTTPException(409, "ChatGPT has no answer for this question yet.")
     q.verify_status = "confirmed"
+    _regrade(db, q)
+    db.commit()
+    return exams.question_json(q)
+
+
+class KeyIn(BaseModel):
+    correct: list[int] | None = None  # omit to keep the current answer key and only close the dispute
+
+
+@router.post("/questions/{qid}/resolve")
+def resolve_dispute(qid: int, body: KeyIn, user: User = Depends(ui_user), db: Session = Depends(get_db)):
+    """The owner decides: set the correct option(s) by hand, or keep the key. Marks the question as reviewed."""
+    q = _question(db, qid)
+    if body.correct is not None:
+        if q.qtype != "mc":
+            raise HTTPException(422, "Only multiple-choice questions have option letters.")
+        if not body.correct or any(c < 0 or c >= len(q.options) for c in body.correct):
+            raise HTTPException(422, "Pick at least one valid option.")
+        q.correct_json = json.dumps(sorted(set(body.correct)))
+        _regrade(db, q)
+    q.verify_status = "reviewed"
     db.commit()
     return exams.question_json(q)
 

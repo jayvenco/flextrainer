@@ -209,7 +209,9 @@ def exam_stats(db: Session, exam: Exam) -> dict:
     latest = {k: v for k, v in latest.items() if k in live}
     verified = (
         db.query(func.count(Question.id))
-        .filter(Question.exam_id == exam.id, Question.verify_status.in_(("confirmed", "answered", "disputed")))
+        .filter(
+            Question.exam_id == exam.id, Question.verify_status.in_(("confirmed", "answered", "disputed", "reviewed"))
+        )
         .scalar()
         or 0
     )

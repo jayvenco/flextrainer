@@ -84,7 +84,7 @@ section.card,.card{margin:16px 0}
 .bar{height:10px;background:var(--line);border-radius:99px;overflow:hidden;margin:10px 0}
 .bar i{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .25s}
 .pill.warn{color:var(--warn)}
-.pill.st-confirmed{color:var(--ok)}.pill.st-disputed{color:var(--warn)}.pill.st-error{color:var(--bad)}
+.pill.st-confirmed,.pill.st-reviewed{color:var(--ok)}.pill.st-disputed{color:var(--warn)}.pill.st-error{color:var(--bad)}
 .stats{grid-template-columns:repeat(4,1fr);margin:6px 0}
 .stats .card{margin:0}
 .stat{text-align:center;padding:14px}.stat b{display:block;font-size:1.7rem}.stat span{color:var(--muted);font-size:.85rem}
@@ -144,3 +144,5 @@ details.paste > summary { cursor: pointer; font-weight: 600; }
 .qimgs{display:flex;flex-wrap:wrap;gap:10px;margin:.4rem 0 .9rem}
 .qimg{display:block;max-width:100%;max-height:360px;border-radius:10px;border:1px solid var(--line);background:#fff;object-fit:contain}
 .qpic{display:flex;flex-direction:column;gap:6px;align-items:flex-start}.qpic .qimg{max-height:120px}
+
+.settle{margin:.4rem 0;flex-wrap:wrap}.settle .btn[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}

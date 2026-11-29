@@ -308,3 +308,37 @@ def test_history_and_text_size(auth):
     assert c.post("/ui/appearance", json={"size": 99}).status_code == 422
     assert 'data-size="130"' in c.get("/settings").text
     c.post("/ui/appearance", json={"size": 100})
+
+
+def test_resolve_dispute_regrades_earlier_answers(auth, monkeypatch):
+    c = auth
+    monkeypatch.setattr(
+        gpt, "_chat", lambda *a, **k: {"correct": ["A"], "explanation": "Rome.", "agrees": False, "reference_url": ""}
+    )
+    from app.database import SessionLocal
+    from app.services import store
+
+    with SessionLocal() as db:
+        store.set_openai_key(db, "sk-test")
+    try:
+        exam = c.post("/ui/exams", json={"title": "Dispute"}).json()["id"]
+        c.post(f"/ui/exams/{exam}/paste", json={"text": "1. Capital of Italy?\nA. Rome\nB. Milan\nAnswer: B\n"})
+        sid = c.post(f"/ui/exams/{exam}/sessions", json={"mode": "all", "count": None}).json()["id"]
+        q = c.get(f"/ui/sessions/{sid}/question").json()["question"]
+        r = c.post(f"/ui/sessions/{sid}/answer", json={"question_id": q["id"], "chosen": [0]}).json()
+        assert r["correct"] is False  # the (wrong) key said B
+        v = c.post(f"/ui/questions/{q['id']}/verify").json()
+        assert v["verify_status"] == "disputed" and v["ai_correct"] == [0]
+        # use ChatGPT's answer: key changes, status resolved, the earlier answer is graded again
+        assert c.post(f"/ui/questions/{q['id']}/accept-ai").json()["correct"] == [0]
+        assert c.get(f"/ui/sessions/{sid}/summary").json()["wrong"] == 0
+        # keep-my-key and manual key both mark the question as reviewed
+        res = c.post(f"/ui/questions/{q['id']}/resolve", json={}).json()
+        assert res["verify_status"] == "reviewed" and res["correct"] == [0]
+        res = c.post(f"/ui/questions/{q['id']}/resolve", json={"correct": [1]}).json()
+        assert res["correct"] == [1] and c.get(f"/ui/sessions/{sid}/summary").json()["wrong"] == 1
+        assert c.post(f"/ui/questions/{q['id']}/resolve", json={"correct": [5]}).status_code == 422
+        assert c.post(f"/ui/questions/{q['id']}/resolve", json={"correct": []}).status_code == 422
+    finally:
+        with SessionLocal() as db:
+            store.set_openai_key(db, "")

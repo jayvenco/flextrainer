@@ -97,6 +97,9 @@
     if (!confirm('Delete this question?')) return;
     try { await api('DELETE', '/ui/questions/' + b.dataset.delQ); reload(); } catch (err) { toast(err.message, true); }
   }));
+  document.querySelectorAll('[data-keep]').forEach((b) => b.addEventListener('click', async () => {
+    try { await api('POST', `/ui/questions/${b.dataset.keep}/resolve`, {}); reload(); } catch (err) { toast(err.message, true); }
+  }));
   document.querySelectorAll('[data-reset-q]').forEach((b) => b.addEventListener('click', async () => {
     if (!confirm('Forget your answers to this question?')) return;
     try { await api('POST', `/ui/questions/${b.dataset.resetQ}/reset`); toast('Progress reset for this question.'); }

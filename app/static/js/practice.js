@@ -3,12 +3,12 @@
   const { $, api, toast, h } = ft;
   const root = $('#practice'); const sid = root.dataset.session; const examId = root.dataset.exam;
   const stage = $('#stage'); const L = 'ABCDEFGH';
-  let answered = 0, reviewing = false, state = null, cur = null, selected = new Set(), phase = 'answer', busy = false, gpt = false;
+  let lastFb = null, answered = 0, reviewing = false, state = null, cur = null, selected = new Set(), phase = 'answer', busy = false, gpt = false;
 
   const pics = (q) => (q.images || []).length
     ? h('div', { class: 'qimgs' }, q.images.map((id) => h('a', { href: `${ft.BASE}/ui/images/${id}`, target: '_blank', rel: 'noopener' },
       h('img', { class: 'qimg', src: `${ft.BASE}/ui/images/${id}`, alt: 'Picture that belongs to the question', loading: 'lazy' }))))
-    : null;
+    : document.createDocumentFragment();
 
   const setProgress = (done, total) => {
     const pct = total ? Math.round(100 * done / total) : 0;
@@ -21,7 +21,7 @@
     setProgress(state.answered, state.total);
     const q = await api('GET', `/ui/sessions/${sid}/question`);
     if (q.done) return showSummary();
-    cur = q.question; selected = new Set(); phase = 'answer'; reviewing = false;
+    cur = q.question; selected = new Set(); phase = 'answer'; reviewing = false; lastFb = null;
     render(q.index, q.total);
   }
 
@@ -119,6 +119,7 @@
   }
 
   function showFeedback(r) {
+    lastFb = r;
     document.querySelectorAll('.opt').forEach((b) => {
       const i = Number(b.dataset.i); b.disabled = true;
       const right = r.correct_indexes.includes(i), picked = r.chosen.includes(i);
@@ -134,10 +135,50 @@
     $('#next').focus();
   }
 
+  // The owner settles a disagreement right here: take ChatGPT's answer, keep the key, or pick the options themselves.
+  async function settle(call, ok) {
+    try {
+      const q = await call();
+      toast(ok);
+      if (phase === 'review') { const n = cur.reviewIndex; await review(n); return; }
+      if (lastFb) {
+        const key = q.correct.length ? q.correct : (q.ai_correct || []);
+        const picked = lastFb.chosen || [];
+        const correct = cur.qtype === 'mc' && key.length ? JSON.stringify([...picked].sort()) === JSON.stringify([...key].sort()) : lastFb.correct;
+        lastFb = { ...lastFb, correct, correct_indexes: key, disputed: q.verify_status === 'disputed', key_source: 'file', ai: { ...lastFb.ai, status: q.verify_status } };
+        showFeedback(lastFb);
+      }
+    } catch (e) { toast(e.message, true); }
+  }
+  function settleControls(box, ai) {
+    const qid = cur.id, mc = cur.qtype === 'mc', picks = new Set();
+    const row = h('div', { class: 'row settle' });
+    if (!mc || ai.correct.length) {
+      row.append(h('button', { class: 'btn sm', type: 'button', onclick: () => settle(() => api('POST', `/ui/questions/${qid}/accept-ai`), mc ? 'Answer key updated to ChatGPT’s answer.' : 'Reference answer updated.') },
+        mc ? 'Use ChatGPT’s answer (' + ai.correct.map((i) => L[i]).join(', ') + ')' : 'Use ChatGPT’s answer'));
+    }
+    row.append(h('button', { class: 'btn ghost sm', type: 'button', onclick: () => settle(() => api('POST', `/ui/questions/${qid}/resolve`, {}), 'Kept your answer key.') }, 'Keep my key'));
+    box.append(row);
+    if (mc) {
+      const sel = h('div', { class: 'row settle' }, h('span', { class: 'small muted' }, 'Or set the correct option(s):'));
+      cur.options.forEach((_, i) => sel.append(h('button', { class: 'btn ghost sm', type: 'button', 'aria-pressed': 'false', onclick: (e) => {
+        picks.has(i) ? picks.delete(i) : picks.add(i); e.currentTarget.setAttribute('aria-pressed', picks.has(i) ? 'true' : 'false');
+      } }, L[i])));
+      sel.append(h('button', { class: 'btn sm', type: 'button', onclick: () => {
+        if (!picks.size) return toast('Pick at least one option.', true);
+        settle(() => api('POST', `/ui/questions/${qid}/resolve`, { correct: [...picks].sort() }), 'Answer key saved.');
+      } }, 'Save as correct'));
+      box.append(sel);
+    }
+  }
+
   function renderAi(ai, disputed) {
     const box = $('#ai'); if (!box) return; box.replaceChildren();
     if (ai.status === 'unchecked' || ai.status === 'error') return;
-    if (disputed) box.append(h('p', { class: 'verdict neutral' }, '⚠ ChatGPT disagrees with your answer key' + (ai.correct.length ? ': it answers ' + ai.correct.map((i) => L[i]).join(', ') + '.' : '.') + ' Review this question on the exam page.'));
+    if (disputed) {
+      box.append(h('p', { class: 'verdict neutral' }, '⚠ ChatGPT disagrees with your answer key' + (ai.correct.length ? ': it answers ' + ai.correct.map((i) => L[i]).join(', ') + '.' : '.')));
+      settleControls(box, ai);
+    }
     else if (ai.status === 'confirmed') box.append(h('p', { class: 'src' }, '✔ Confirmed by ChatGPT'));
     if (ai.note) box.append(h('p', {}, h('b', {}, 'ChatGPT: '), ai.note));
     if (ai.link) box.append(h('p', { class: 'src' }, 'Suggested reference (verify before relying on it): ', h('a', { href: ai.link, target: '_blank', rel: 'noopener noreferrer nofollow' }, ai.link)));
@@ -149,6 +190,7 @@
       const q = await api('POST', `/ui/questions/${qid}/verify`);
       if (cur && cur.id === qid) {
         const ai = { status: q.verify_status, note: q.verify_note, link: q.verify_link, correct: q.ai_correct };
+        if (lastFb) lastFb.ai = { ...lastFb.ai, ...ai };
         renderAi(ai, q.verify_status === 'disputed');
       }
     } catch (e) { const b = $('#ai'); if (b) b.textContent = 'ChatGPT check failed: ' + e.message; }
