@@ -17,6 +17,7 @@ Internal UI endpoints (prefix `/ui`, cookie session):
 | Appearance | `POST /ui/appearance` (`theme`, `font`, `size` = 85, 100, 115, 130, 150 or 175) |
 | Exams | `POST /ui/exams`, `PATCH|DELETE /ui/exams/{id}`, `POST /ui/exams/{id}/reset` |
 | Manage | `POST /ui/exams/{id}/duplicate`, `POST /ui/exams/{id}/questions` (add), `POST /ui/exams/{id}/questions/delete` (`{ids}`), `POST /ui/questions/{id}/reset`, `PATCH /ui/sources/{id}`, `DELETE /ui/sources/{id}?keep_questions=true`, `POST /ui/exams/{id}/paste` |
+| Import status | `GET /ui/imports[?exam_id=]`, `GET /ui/imports/active`, `DELETE /ui/imports/finished`. Upload, scrape and paste return immediately with one job per item (`status` queued, running, done or failed) |
 | Import | `POST /ui/exams/{id}/upload`, `POST /ui/exams/{id}/scrape`, `DELETE /ui/sources/{id}` | Optional fields: `ai`, `generate` (ChatGPT generates multiple choice from the material).
 | Pictures | `GET /ui/images/{id}`, `POST /ui/questions/{id}/images` (file), `DELETE /ui/questions/{id}/images/{image_id}` |
 | Practice history | `GET /ui/sessions/{id}/history/{n}` (read-only look at the n-th answered question) |

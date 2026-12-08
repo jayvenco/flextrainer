@@ -215,18 +215,24 @@ def _normalise(data: dict, force_mc: bool = False) -> list[dict]:
     return out
 
 
-def extract_questions(cfg: dict, text: str, max_chunks: int = 8) -> list[dict]:
+def extract_questions(cfg: dict, text: str, max_chunks: int = 8, on_chunk=None) -> list[dict]:
     """AI-assisted extraction for material the heuristic parser cannot read."""
     out: list[dict] = []
-    for chunk in _chunks(text)[:max_chunks]:
+    chunks = _chunks(text)[:max_chunks]
+    for n, chunk in enumerate(chunks, 1):
+        if on_chunk:
+            on_chunk(n, len(chunks))
         out += _normalise(_chat(cfg, EXTRACT_SYSTEM, chunk, timeout=120))
     return out
 
 
-def generate_questions(cfg: dict, text: str, max_chunks: int = 8) -> list[dict]:
+def generate_questions(cfg: dict, text: str, max_chunks: int = 8, on_chunk=None) -> list[dict]:
     """Create multiple choice questions from example questions or study material."""
     out: list[dict] = []
-    for chunk in _chunks(text)[:max_chunks]:
+    chunks = _chunks(text)[:max_chunks]
+    for n, chunk in enumerate(chunks, 1):
+        if on_chunk:
+            on_chunk(n, len(chunks))
         out += _normalise(_chat(cfg, GENERATE_SYSTEM, chunk, timeout=150), force_mc=True)
     return out
 

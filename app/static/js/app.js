@@ -38,6 +38,19 @@
     typing(e) { const t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); },
   };
 
+  let badgeTimer = null;
+  ft.watchImports = async () => {
+    const badge = $('#import-badge'); if (!badge) return;
+    clearTimeout(badgeTimer);
+    try {
+      const { active } = await ft.api('GET', '/ui/imports/active');
+      badge.textContent = active || ''; badge.classList.toggle('hidden', !active);
+      badge.setAttribute('title', active ? `${active} import(s) running or waiting` : '');
+      if (active) badgeTimer = setTimeout(ft.watchImports, 3000);
+    } catch (e) { /* not signed in or offline: try again on the next page */ }
+  };
+  ft.watchImports();
+
   document.querySelectorAll('[data-appearance]').forEach((sel) => {
     sel.addEventListener('change', async () => {
       const kind = sel.dataset.appearance;

@@ -342,3 +342,49 @@ def test_resolve_dispute_regrades_earlier_answers(auth, monkeypatch):
     finally:
         with SessionLocal() as db:
             store.set_openai_key(db, "")
+
+
+def test_import_status_background_and_restart(auth, monkeypatch):
+    import threading
+    import time
+
+    from app.database import SessionLocal
+    from app.models import ImportJob
+    from app.services import imports
+
+    c = auth
+    exam = c.post("/ui/exams", json={"title": "Jobs"}).json()["id"]
+    gate = threading.Event()
+    real = imports.ingest
+
+    def slow(*args, **kwargs):
+        gate.wait(5)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(imports, "RUN_INLINE", False)
+    monkeypatch.setattr(imports, "ingest", slow)
+    # the request returns at once, the job is visible while it runs
+    r = c.post(f"/ui/exams/{exam}/paste", json={"name": "Slow", "text": EXAM_MD.decode()}).json()["results"][0]
+    assert r["status"] in {"queued", "running"} and r["added"] == 0
+    assert c.get("/ui/imports/active").json()["active"] >= 1
+    gate.set()
+    for _ in range(100):
+        job = c.get(f"/ui/imports?exam_id={exam}").json()["jobs"][0]
+        if job["status"] not in {"queued", "running"}:
+            break
+        time.sleep(0.05)
+    assert job["status"] == "done" and job["added"] == 3 and job["exam_title"] == "Jobs"
+    assert c.get("/ui/imports/active").json()["active"] == 0
+    # a bad file ends as failed with a message; jobs left over by a restart are closed
+    monkeypatch.setattr(imports, "RUN_INLINE", True)
+    monkeypatch.setattr(imports, "ingest", real)
+    bad = c.post(f"/ui/exams/{exam}/upload", files={"files": ("x.exe", io.BytesIO(b"x"), "application/x")}).json()
+    assert bad["results"][0]["status"] == "failed" and "Unsupported" in bad["results"][0]["error"]
+    with SessionLocal() as db:
+        db.add(ImportJob(exam_id=exam, kind="file", name="stuck", status="running"))
+        db.commit()
+    imports.fail_interrupted()
+    stuck = c.get(f"/ui/imports?exam_id={exam}").json()["jobs"][0]
+    assert stuck["status"] == "failed" and "restart" in stuck["error"]
+    assert "Imports" in c.get("/imports").text
+    assert c.delete("/ui/imports/finished").json()["deleted"] >= 3

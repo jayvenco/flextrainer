@@ -17,6 +17,7 @@
   {% if user %}
   <nav class="nav" aria-label="Main">
     <a href="{{ base }}/" class="{{ 'on' if active == 'home' }}">Exams</a>
+    <a href="{{ base }}/imports" class="{{ 'on' if active == 'imports' }}">Imports <span id="import-badge" class="badge hidden"></span></a>
     <a href="{{ base }}/settings" class="{{ 'on' if active == 'settings' }}">Settings</a>
     <a href="{{ base }}/logs" class="{{ 'on' if active == 'logs' }}">Logs</a>
     <a href="{{ base }}/about" class="{{ 'on' if active == 'about' }}">About</a>

@@ -171,6 +171,11 @@ def settings_page(request: Request, user: User = Depends(page_user), db: Session
     )
 
 
+@router.get("/imports", response_class=HTMLResponse)
+def imports_page(request: Request, user: User = Depends(page_user)):
+    return render(request, "imports.html", {"user": user, "active": "imports"})
+
+
 @router.get("/logs", response_class=HTMLResponse)
 def logs_page(request: Request, level: str = "", user: User = Depends(page_user)):
     lines = logging_setup.tail(600)

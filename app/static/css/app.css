@@ -146,3 +146,12 @@ details.paste > summary { cursor: pointer; font-weight: 600; }
 .qpic{display:flex;flex-direction:column;gap:6px;align-items:flex-start}.qpic .qimg{max-height:120px}
 
 .settle{margin:.4rem 0;flex-wrap:wrap}.settle .btn[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+
+/* import status */
+.badge{display:inline-block;min-width:1.4em;padding:0 6px;border-radius:99px;background:var(--accent);color:var(--accent-ink);font-size:.75rem;font-weight:700;text-align:center;line-height:1.5}
+.badge.hidden{display:none}
+.jobs .job{padding:10px 0}.jobs .bar{margin:6px 0 2px}.jobs p{margin:.2rem 0}
+.pill.job-running,.pill.job-queued{color:var(--warn)}.pill.job-done{color:var(--ok)}.pill.job-failed,.job-error{color:var(--bad)}
+.bar.busy i{width:35%;animation:busy 1.2s ease-in-out infinite}
+@keyframes busy{0%{margin-left:-35%}100%{margin-left:100%}}
+@media (prefers-reduced-motion:reduce){.bar.busy i{animation:none;width:100%;opacity:.5}}

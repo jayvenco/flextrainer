@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Imports · {{ app_name }}{% endblock %}
+{% block body %}
+<div class="hero row between">
+  <div><h1>Imports</h1><p class="muted">Files, web pages and pasted text are processed one at a time in the background. You can leave this page.</p></div>
+  <button class="btn ghost" id="clear-imports" type="button">Clear finished</button>
+</div>
+<section class="card"><div id="import-list" data-exam="" data-limit="50" aria-live="polite"><p class="muted">Loading…</p></div></section>
+{% endblock %}
+{% block scripts %}<script src="{{ base }}/static/js/imports.js"></script>{% endblock %}

@@ -59,7 +59,8 @@
       <p><button class="btn" type="submit">Import</button></p>
     </form>
   </details>
-  <div id="import-result" aria-live="polite"></div>
+  <h3>Import status <a class="small" href="{{ base }}/imports">all imports</a></h3>
+  <div id="import-list" data-exam="{{ exam.id }}" data-limit="5" aria-live="polite"></div>
   {% if sources %}<h3>Sources</h3><ul class="plain">
     {% for s in sources %}<li class="row between"><span>{{ '🔗' if s.kind == 'url' else '📄' }} {{ s.name }} <span class="muted small">{{ s.added_at.strftime('%Y-%m-%d') }}</span></span>
       <span class="row"><button class="btn ghost sm" data-ren-source="{{ s.id }}" data-name="{{ s.name }}" type="button">Rename</button>
@@ -134,4 +135,4 @@
   <div class="row end"><button class="btn ghost" type="button" id="exam-cancel">Cancel</button><button class="btn" type="submit">Save</button></div>
 </form></dialog>
 {% endblock %}
-{% block scripts %}<script src="{{ base }}/static/js/exam.js"></script>{% endblock %}
+{% block scripts %}<script src="{{ base }}/static/js/imports.js"></script><script src="{{ base }}/static/js/exam.js"></script>{% endblock %}

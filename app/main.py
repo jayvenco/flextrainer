@@ -20,7 +20,7 @@ from .deps import NeedLogin, NeedPasswordChange  # noqa: E402
 from .models import User  # noqa: E402
 from .routers import pages, ui  # noqa: E402
 from .security import hash_password  # noqa: E402
-from .services import backup  # noqa: E402
+from .services import backup, imports  # noqa: E402
 
 log = logging.getLogger("flextrainer")
 B = settings.base_path
@@ -57,6 +57,7 @@ async def lifespan(_app: FastAPI):
     Base.metadata.create_all(engine)
     migrate()
     seed_admin()
+    imports.fail_interrupted()
     log.info("FlexTrainer %s started (base path %r)", settings.version, B or "/")
     task = asyncio.create_task(backup_scheduler())
     yield

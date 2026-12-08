@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import re
@@ -17,8 +16,8 @@ from sqlalchemy.orm import Session
 from ..config import FONT_SIZES, FONTS, THEMES
 from ..database import get_db
 from ..deps import throttled, ui_user
-from ..models import Attempt, Exam, Image, PracticeSession, Question, Source, User, now
-from ..services import backup, exams, extract, gpt, images, parser, scraper, store
+from ..models import Attempt, Exam, Image, ImportJob, PracticeSession, Question, Source, User, now
+from ..services import backup, exams, extract, gpt, images, imports, parser, scraper, store
 
 log = logging.getLogger("flextrainer.ui")
 router = APIRouter(prefix="/ui", include_in_schema=False)
@@ -153,98 +152,16 @@ def duplicate_exam(exam_id: int, user: User = Depends(ui_user), db: Session = De
 # ---------- import ----------
 
 
-MAX_REMOTE_IMAGES = 40
+def _queue(db: Session, exam: Exam, kind: str, name: str, load, use_ai: bool, generate: bool) -> int:
+    job = imports.create_job(db, exam, kind, name)
+    imports.submit(job.id, load, use_ai, generate)
+    return job.id
 
 
-def _resolve_images(db: Session, exam: Exam, items: list[dict], sources: dict) -> int:
-    """Turn the picture keys of parsed questions into stored picture ids. Returns the number of pictures kept."""
-    used = {k for it in items for k in it.get("images", [])}
-    if not used:
-        return 0
-    prepared: dict[str, tuple[bytes, str, int, int]] = {}
-    fetched = 0
-    for key in sorted(used):
-        src = sources.get(key)
-        if isinstance(src, str):  # remote picture: fetch it (public hosts only)
-            if fetched >= MAX_REMOTE_IMAGES:
-                continue
-            fetched += 1
-            src = scraper.fetch_image(src)
-        norm = images.normalise(src) if src else None
-        if norm:
-            prepared[key] = norm
-    # a picture that sits on many questions is a logo or page decoration, not part of a question
-    users: dict[str, int] = {}
-    for it in items:
-        for sha in {hashlib.sha1(prepared[k][0]).hexdigest() for k in it.get("images", []) if k in prepared}:
-            users[sha] = users.get(sha, 0) + 1
-    decor = {sha for sha, n in users.items() if n >= 4 and len(items) >= 6 and n > len(items) // 2}
-    ids: dict[str, int] = {}
-    for it in items:
-        out: list[int] = []
-        for k in it.get("images", []):
-            if k not in prepared or hashlib.sha1(prepared[k][0]).hexdigest() in decor:
-                continue
-            if k not in ids:
-                ids[k] = images.save(db, exam.id, prepared[k]).id
-            if ids[k] not in out:
-                out.append(ids[k])
-        it["images"] = out[: images.MAX_PER_QUESTION]
-    return len(set(ids.values()))
-
-
-def _ingest(
-    db: Session,
-    exam: Exam,
-    doc: extract.Doc,
-    name: str,
-    kind: str,
-    url: str,
-    use_ai: bool,
-    generate: bool = False,
-) -> dict:
-    text = doc.text
-    parsed = parser.parse_questions(text)
-    note = ""
-    cfg = store.openai_config(db)
-    has_mc = any(p["qtype"] == "mc" and len(p["options"]) >= 2 for p in parsed)
-    if cfg["configured"] and (generate or use_ai or not has_mc):
-        try:
-            if generate or not has_mc:
-                # Build multiple choice from examples/material; keep questions the parser already read as MC.
-                ai = gpt.generate_questions(cfg, text)
-                if ai:
-                    parsed = [p for p in parsed if p["qtype"] == "mc" and len(p["options"]) >= 2]
-                    if not generate and not has_mc:
-                        note = "No multiple choice found; ChatGPT generated it from the examples."
-            else:
-                ai = gpt.extract_questions(cfg, text)
-            seen = {parser.fingerprint(p["text"], p["options"]) for p in parsed}
-            parsed += [a for a in ai if parser.fingerprint(a["text"], a["options"]) not in seen]
-        except gpt.GptError as exc:
-            note = f"AI-assisted import failed: {exc}"
-    elif not has_mc and not parsed:
-        note = "No questions recognised. Add a ChatGPT key in Settings to enable AI-assisted import."
-    if not parsed:
-        return {
-            "name": name,
-            "found": 0,
-            "added": 0,
-            "duplicates": 0,
-            "images": 0,
-            "error": note or "No questions found.",
-        }
-    n_images = _resolve_images(db, exam, parsed, doc.images)
-    src = Source(exam_id=exam.id, kind=kind, name=name[:300], url=url[:2000])
-    db.add(src)
-    db.flush()
-    added, dupes = exams.add_questions(db, exam, parsed, src)
-    if added == 0:
-        db.delete(src)
-    db.commit()
-    images.prune(db, exam.id)
-    log.info("Imported %s: %d found, %d added, %d duplicates, %d pictures", name, len(parsed), added, dupes, n_images)
-    return {"name": name, "found": len(parsed), "added": added, "duplicates": dupes, "images": n_images, "error": note}
+def _jobs_response(db: Session, exam: Exam, ids: list[int]) -> dict:
+    db.expire_all()  # the worker writes in its own session
+    by_id = {j["id"]: j for j in imports.list_jobs(db, exam.id, limit=200)}
+    return {"results": [by_id[i] for i in ids if i in by_id]}
 
 
 @router.post("/exams/{exam_id}/upload")
@@ -259,16 +176,17 @@ def upload(
     e = _exam(db, exam_id)
     if len(files) > 20:
         raise HTTPException(422, "Upload at most 20 files at once.")
-    results = []
+    ids = []
     for f in files:
         name = (f.filename or "file").rsplit("/", 1)[-1]
-        try:
-            data = f.file.read(extract.MAX_BYTES + 1)
-            doc = extract.extract_document(name, data)
-            results.append(_ingest(db, e, doc, name, "file", "", ai, generate))
-        except extract.ExtractError as exc:
-            results.append({"name": name, "found": 0, "added": 0, "duplicates": 0, "error": str(exc)})
-    return {"results": results}
+        data = f.file.read(extract.MAX_BYTES + 1)
+
+        def load(progress, data=data, name=name):
+            progress("Reading the file")
+            return extract.extract_document(name, data), name, ""
+
+        ids.append(_queue(db, e, "file", name, load, ai, generate))
+    return _jobs_response(db, e, ids)
 
 
 class ScrapeIn(BaseModel):
@@ -280,17 +198,18 @@ class ScrapeIn(BaseModel):
 @router.post("/exams/{exam_id}/scrape")
 def scrape(exam_id: int, body: ScrapeIn, user: User = Depends(throttled), db: Session = Depends(get_db)):
     e = _exam(db, exam_id)
-    results = []
-    for url in body.urls:
-        url = url.strip()
+    ids = []
+    for url in (u.strip() for u in body.urls):
         if not url:
             continue
-        try:
+
+        def load(progress, url=url):
+            progress("Fetching the page")
             doc, title = scraper.fetch(url)
-            results.append(_ingest(db, e, doc, title or url, "url", url, body.ai, body.generate))
-        except scraper.ScrapeError as exc:
-            results.append({"name": url, "found": 0, "added": 0, "duplicates": 0, "error": str(exc)})
-    return {"results": results}
+            return doc, title or url, url
+
+        ids.append(_queue(db, e, "url", url, load, body.ai, body.generate))
+    return _jobs_response(db, e, ids)
 
 
 class PasteIn(BaseModel):
@@ -304,7 +223,31 @@ class PasteIn(BaseModel):
 def paste(exam_id: int, body: PasteIn, user: User = Depends(throttled), db: Session = Depends(get_db)):
     e = _exam(db, exam_id)
     name = body.name.strip() or "Pasted text"
-    return {"results": [_ingest(db, e, extract.markdown_doc(body.text), name, "file", "", body.ai, body.generate)]}
+
+    def load(progress):
+        return extract.markdown_doc(body.text), name, ""
+
+    return _jobs_response(db, e, [_queue(db, e, "paste", name, load, body.ai, body.generate)])
+
+
+# ---------- import status ----------
+
+
+@router.get("/imports")
+def import_jobs(exam_id: int | None = None, user: User = Depends(ui_user), db: Session = Depends(get_db)):
+    return {"jobs": imports.list_jobs(db, exam_id), "active": imports.active_count(db)}
+
+
+@router.get("/imports/active")
+def imports_active(user: User = Depends(ui_user), db: Session = Depends(get_db)):
+    return {"active": imports.active_count(db)}
+
+
+@router.delete("/imports/finished")
+def clear_finished_imports(user: User = Depends(ui_user), db: Session = Depends(get_db)):
+    n = db.query(ImportJob).filter(ImportJob.status.not_in(imports.ACTIVE)).delete(synchronize_session=False)
+    db.commit()
+    return {"deleted": n}
 
 
 class SourceIn(BaseModel):

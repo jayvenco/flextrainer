@@ -38,13 +38,10 @@
   });
 
   // import
+  // imports run in the background; the status list below the forms follows them
   function showResults(results) {
-    const box = $('#import-result'); box.replaceChildren();
-    results.forEach((r) => {
-      const msg = r.added ? `${r.added} question(s) added` + (r.images ? `, ${r.images} picture(s) attached` : '') + (r.duplicates ? `, ${r.duplicates} duplicate(s) skipped` : '') : (r.error || 'Nothing added');
-      box.append(h('div', { class: 'res' }, h('b', {}, r.name), ': ', msg, r.added && r.error ? ' (' + r.error + ')' : ''));
-    });
-    if (results.some((r) => r.added)) box.append(h('p', {}, h('button', { class: 'btn', type: 'button', onclick: reload }, 'Show questions')));
+    toast(results.length === 1 ? 'Import started. Follow it under Import status.' : `${results.length} imports started.`);
+    if (ft.refreshImports) ft.refreshImports();
   }
   on('#upload-form', 'submit', async (e) => {
     e.preventDefault();
@@ -52,8 +49,8 @@
     const fd = new FormData(); for (const f of files) fd.append('files', f);
     fd.append('ai', $('#ai-upload').checked ? 'true' : 'false');
     fd.append('generate', $('#gen-upload').checked ? 'true' : 'false');
-    const btn = e.submitter; btn.disabled = true; btn.textContent = 'Importing…';
-    try { showResults((await api('POST', `/ui/exams/${id}/upload`, fd)).results); }
+    const btn = e.submitter; btn.disabled = true; btn.textContent = 'Uploading…';
+    try { showResults((await api('POST', `/ui/exams/${id}/upload`, fd)).results); $('#files').value = ''; }
     catch (err) { toast(err.message, true); } finally { btn.disabled = false; btn.textContent = 'Import'; }
   });
   on('#scrape-form', 'submit', async (e) => {
