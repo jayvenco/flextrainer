@@ -155,3 +155,6 @@ details.paste > summary { cursor: pointer; font-weight: 600; }
 .bar.busy i{width:35%;animation:busy 1.2s ease-in-out infinite}
 @keyframes busy{0%{margin-left:-35%}100%{margin-left:100%}}
 @media (prefers-reduced-motion:reduce){.bar.busy i{animation:none;width:100%;opacity:.5}}
+
+/* timer */
+.timer{margin:8px 0}.timer-out{font-variant-numeric:tabular-nums;font-weight:700;font-size:1.1rem;min-width:4.5ch;text-align:right}

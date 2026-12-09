@@ -558,7 +558,21 @@ def session_state(sid: int, user: User = Depends(ui_user), db: Session = Depends
         **prog,
         "finished": prog["remaining"] == 0,
         "gpt": store.openai_config(db)["configured"],
+        "timer_seconds": s.timer_seconds,
     }
+
+
+class TimerIn(BaseModel):
+    seconds: int = Field(ge=0, le=7 * 24 * 3600)
+
+
+@router.post("/sessions/{sid}/timer")
+def save_timer(sid: int, body: TimerIn, user: User = Depends(ui_user), db: Session = Depends(get_db)):
+    """The page keeps the stopwatch; it saves the elapsed seconds when paused, now and then, and on leaving."""
+    s = _session(db, sid)
+    s.timer_seconds = body.seconds
+    db.commit()
+    return {"timer_seconds": s.timer_seconds}
 
 
 @router.get("/sessions/{sid}/question")
@@ -674,6 +688,7 @@ def summary(sid: int, user: User = Depends(ui_user), db: Session = Depends(get_d
         "exam_title": s.exam.title,
         **{k: v for k, v in prog.items() if k != "next_id"},
         "accuracy": round(100 * prog["correct"] / graded) if graded else None,
+        "timer_seconds": s.timer_seconds,
         "wrong_items": [{"id": q.id, "text": q.text} for _, q in rows],
     }
 

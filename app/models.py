@@ -150,6 +150,7 @@ class PracticeSession(Base):
     order_json: Mapped[str] = mapped_column(Text, default="[]")
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=now)
     finished_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    timer_seconds: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # stopwatch, owner-controlled
     exam: Mapped[Exam] = relationship(back_populates="sessions")
     attempts: Mapped[list["Attempt"]] = relationship(back_populates="session", cascade="all, delete-orphan")
 

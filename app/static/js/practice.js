@@ -10,6 +10,34 @@
       h('img', { class: 'qimg', src: `${ft.BASE}/ui/images/${id}`, alt: 'Picture that belongs to the question', loading: 'lazy' }))))
     : document.createDocumentFragment();
 
+  // Stopwatch: the owner starts and pauses it; the elapsed time is saved with the session (also when leaving).
+  const timer = { init: false, seconds: 0, startedAt: 0, running: false, tick: null, saved: -1 };
+  const elapsed = () => timer.seconds + (timer.running ? Math.floor((Date.now() - timer.startedAt) / 1000) : 0);
+  const fmt = (s) => { const m = Math.floor(s / 60) % 60, hr = Math.floor(s / 3600), sec = String(s % 60).padStart(2, '0'); return hr ? `${hr}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`; };
+  function paintTimer() {
+    $('#timer-out').textContent = fmt(elapsed());
+    const b = $('#timer-btn'); b.textContent = timer.running ? 'Pause (T)' : (timer.seconds ? 'Resume (T)' : 'Start (T)');
+    b.setAttribute('aria-pressed', timer.running ? 'true' : 'false');
+  }
+  function saveTimer(beacon) {
+    const s = elapsed(); if (s === timer.saved) return; timer.saved = s;
+    const url = `${ft.BASE}/ui/sessions/${sid}/timer`, body = JSON.stringify({ seconds: s });
+    if (beacon && navigator.sendBeacon) navigator.sendBeacon(url, new Blob([body], { type: 'application/json' }));
+    else api('POST', `/ui/sessions/${sid}/timer`, { seconds: s }).catch(() => {});
+  }
+  function startTimer() {
+    if (timer.running) return; timer.running = true; timer.startedAt = Date.now();
+    timer.tick = setInterval(() => { paintTimer(); if (elapsed() % 15 === 0) saveTimer(false); }, 1000); paintTimer();
+  }
+  function stopTimer() {
+    if (!timer.running) return;
+    timer.seconds = elapsed(); timer.running = false; clearInterval(timer.tick); paintTimer(); saveTimer(false);
+  }
+  const toggleTimer = () => (timer.running ? stopTimer() : startTimer());
+  $('#timer-btn').addEventListener('click', toggleTimer);
+  window.addEventListener('pagehide', () => saveTimer(true));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveTimer(true); });
+
   const setProgress = (done, total) => {
     const pct = total ? Math.round(100 * done / total) : 0;
     $('#pbar i').style.width = pct + '%'; $('#pbar').setAttribute('aria-valuenow', pct);
@@ -18,6 +46,7 @@
 
   async function load() {
     state = await api('GET', '/ui/sessions/' + sid); gpt = state.gpt;
+    if (!timer.init) { timer.init = true; timer.seconds = state.timer_seconds; timer.saved = state.timer_seconds; paintTimer(); }
     setProgress(state.answered, state.total);
     const q = await api('GET', `/ui/sessions/${sid}/question`);
     if (q.done) return showSummary();
@@ -227,12 +256,15 @@
   }
 
   async function showSummary() {
+    stopTimer(); $('#timer-row').classList.add('hidden');
     const s = await api('GET', `/ui/sessions/${sid}/summary`);
+    s.timer_seconds = Math.max(s.timer_seconds, timer.seconds);
     setProgress(s.total, s.total); stage.classList.add('hidden');
     const box = $('#summary'); box.classList.remove('hidden'); box.replaceChildren(
       h('h1', {}, 'Session complete'),
       h('p', { class: 'score' }, s.accuracy === null ? '–' : s.accuracy + '%'),
-      h('p', { class: 'muted' }, `${s.correct} correct · ${s.wrong} wrong · ${s.skipped} skipped`));
+      h('p', { class: 'muted' }, `${s.correct} correct · ${s.wrong} wrong · ${s.skipped} skipped`),
+      s.timer_seconds ? h('p', { class: 'muted' }, `Time: ${fmt(s.timer_seconds)}` + (s.answered ? ` · about ${Math.round(s.timer_seconds / s.answered)} s per question` : '')) : null);
     if (s.wrong_items.length) {
       box.append(h('h2', {}, 'To review'), h('ul', { class: 'plain' }, s.wrong_items.map((w) => h('li', {}, w.text))));
     }
@@ -254,6 +286,7 @@
     if (e.ctrlKey || e.metaKey || e.altKey || ft.typing(e) || keys.open || !cur) return;
     const k = e.key.toLowerCase();
     if (k === '?') { keys.showModal(); return; }
+    if (k === 't') { toggleTimer(); return; }
     if (phase === 'review') {
       if (e.key === 'Enter' || e.key === 'ArrowRight') { e.preventDefault(); reviewNext(); }
       else if ((k === 'p' || e.key === 'ArrowLeft') && cur.reviewIndex > 0) review(cur.reviewIndex - 1);

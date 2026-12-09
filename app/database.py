@@ -35,6 +35,9 @@ def migrate() -> None:
         qcols = {r[1] for r in conn.execute(text("PRAGMA table_info(questions)"))}
         if qcols and "images_json" not in qcols:
             conn.execute(text("ALTER TABLE questions ADD COLUMN images_json TEXT NOT NULL DEFAULT '[]'"))
+        scols = {r[1] for r in conn.execute(text("PRAGMA table_info(practice_sessions)"))}
+        if scols and "timer_seconds" not in scols:
+            conn.execute(text("ALTER TABLE practice_sessions ADD COLUMN timer_seconds INTEGER NOT NULL DEFAULT 0"))
 
 
 def get_db():

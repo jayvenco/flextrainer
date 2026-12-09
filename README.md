@@ -126,4 +126,4 @@ the default login redirects to the forced password change. Screenshots: `scripts
 [CHANGELOG](CHANGELOG.md) · [Architecture](docs/architecture.md) · [API](docs/api.md) · [CLAUDE.md](CLAUDE.md)
 
 ## Keyboard shortcuts (practice)
-`1`–`8` or `A`–`H` select · `Enter` submit / next · `S` skip · `P` or `←` previous question · `R` reveal (open questions) · `Y`/`N` self-grade · `?` help
+`1`–`8` or `A`–`H` select · `Enter` submit / next · `S` skip · `T` start/pause the timer · `P` or `←` previous question · `R` reveal (open questions) · `Y`/`N` self-grade · `?` help

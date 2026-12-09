@@ -388,3 +388,17 @@ def test_import_status_background_and_restart(auth, monkeypatch):
     assert stuck["status"] == "failed" and "restart" in stuck["error"]
     assert "Imports" in c.get("/imports").text
     assert c.delete("/ui/imports/finished").json()["deleted"] >= 3
+
+
+def test_session_timer_is_saved(auth):
+    c = auth
+    exam = c.post("/ui/exams", json={"title": "Timer"}).json()["id"]
+    c.post(f"/ui/exams/{exam}/paste", json={"text": EXAM_MD.decode()})
+    sid = c.post(f"/ui/exams/{exam}/sessions", json={"mode": "all", "count": None}).json()["id"]
+    assert c.get(f"/ui/sessions/{sid}").json()["timer_seconds"] == 0
+    assert c.post(f"/ui/sessions/{sid}/timer", json={"seconds": 125}).json()["timer_seconds"] == 125
+    assert c.get(f"/ui/sessions/{sid}").json()["timer_seconds"] == 125  # resumes where it stopped
+    assert c.get(f"/ui/sessions/{sid}/summary").json()["timer_seconds"] == 125
+    assert c.post(f"/ui/sessions/{sid}/timer", json={"seconds": -1}).status_code == 422
+    assert c.post(f"/ui/sessions/{sid}/timer", json={"seconds": 10**9}).status_code == 422
+    assert 'id="timer-btn"' in c.get(f"/practice/{sid}").text
