@@ -14,9 +14,16 @@
     try { await api('POST', '/ui/settings/openai', { key: '', model: $('#gpt-model').value.trim() }); reload(); } catch (err) { toast(err.message, true); }
   });
   $('#gpt-test').addEventListener('click', async (e) => {
-    e.target.disabled = true;
-    try { const r = await api('POST', '/ui/settings/openai/test'); toast('Connection works (model ' + r.model + ')'); }
-    catch (err) { toast(err.message, true); } finally { e.target.disabled = false; }
+    const btn = e.currentTarget, out = $('#gpt-result');
+    const show = (kind, text) => { out.className = 'verdict ' + kind; out.textContent = text; };
+    const model = $('#gpt-model').value.trim();
+    btn.disabled = true; btn.textContent = 'Testing…';
+    show('neutral', 'Testing the connection. This can take up to half a minute.');
+    try {
+      const r = await api('POST', '/ui/settings/openai/test', { key: $('#gpt-key').value.trim() || null, model });
+      show('ok', `✔ Test passed: the connection works with model ${r.model}.` + (r.saved ? '' : ' Not saved yet: press Save to use it.'));
+    } catch (err) { show('bad', `✘ Test failed${model ? ' for model ' + model : ''}: ${err.message}`); }
+    finally { btn.disabled = false; btn.textContent = 'Test connection'; }
   });
 
   $('#backup-cfg').addEventListener('submit', async (e) => {

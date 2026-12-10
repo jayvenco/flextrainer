@@ -72,6 +72,14 @@ def _rejects_temperature(resp: httpx.Response) -> bool:
         return False
 
 
+def _api_message(resp: httpx.Response) -> str:
+    """The provider's own explanation, such as an unknown model name (short, and never for key errors)."""
+    try:
+        return " " + str(resp.json()["error"]["message"])[:200]
+    except (KeyError, ValueError, TypeError):
+        return ""
+
+
 def _post(cfg: dict, body: dict, timeout: float) -> httpx.Response:
     return httpx.post(
         cfg["base_url"] + "/chat/completions",
@@ -104,7 +112,7 @@ def _chat(cfg: dict, system: str, user: str | list, timeout: float = 90) -> dict
     if resp.status_code == 429:
         raise GptError("ChatGPT rate limit or quota reached. Try again later.")
     if resp.status_code >= 400:
-        raise GptError(f"ChatGPT API error (HTTP {resp.status_code}).")
+        raise GptError(f"ChatGPT API error (HTTP {resp.status_code}).{_api_message(resp)}")
     try:
         content = resp.json()["choices"][0]["message"]["content"]
         return json.loads(content)

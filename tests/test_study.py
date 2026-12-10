@@ -202,3 +202,22 @@ def test_learn_import_summary_and_questions(auth, monkeypatch):
     assert c.post(f"/ui/materials/{module_id}/make", json={"what": "questions"}).status_code == 200
     jobs = c.get(f"/ui/imports?exam_id={exam}").json()["jobs"]
     assert jobs[0]["kind"] == "questions" and "already" in jobs[0]["error"]
+
+
+def test_connection_test_uses_form_values(auth, monkeypatch):
+    import httpx
+
+    c = auth
+    c.post("/ui/settings/openai", json={"key": "sk-test-1234567890", "model": "gpt-5.5"})
+
+    def fake_post(url, json, timeout, headers):
+        if json["model"] == "nope":
+            return httpx.Response(404, json={"error": {"message": "The model `nope` does not exist."}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"ok": true}'}}]})
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    r = c.post("/ui/settings/openai/test", json={"key": None, "model": "gpt-6-luna"}).json()
+    assert r == {"ok": True, "model": "gpt-6-luna", "saved": False}
+    assert c.post("/ui/settings/openai/test").json()["model"] == "gpt-5.5"
+    failed = c.post("/ui/settings/openai/test", json={"model": "nope"})
+    assert failed.status_code == 502 and "does not exist" in failed.json()["detail"]

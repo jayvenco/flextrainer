@@ -949,9 +949,18 @@ def save_openai(body: OpenAIIn, user: User = Depends(ui_user), db: Session = Dep
 
 
 @router.post("/settings/openai/test")
-def test_openai(user: User = Depends(throttled), db: Session = Depends(get_db)):
+def test_openai(body: OpenAIIn | None = None, user: User = Depends(throttled), db: Session = Depends(get_db)):
+    """Test the values in the form (without saving them); empty fields use what is saved."""
+    cfg = store.openai_config(db)
+    saved = True
+    if body and body.model and body.model != cfg["model"]:
+        if not re.fullmatch(r"[\w.\-:/]+", body.model):
+            raise HTTPException(422, "Model name contains unsupported characters.")
+        cfg, saved = {**cfg, "model": body.model}, False
+    if body and body.key:
+        cfg, saved = {**cfg, "key": body.key.strip()}, False
     try:
-        return {"ok": True, "model": gpt.test_connection(store.openai_config(db))}
+        return {"ok": True, "model": gpt.test_connection(cfg), "saved": saved}
     except gpt.GptError as exc:
         raise HTTPException(502, str(exc)) from exc
 

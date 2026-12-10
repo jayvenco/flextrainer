@@ -24,6 +24,7 @@
     <label class="f" for="gpt-model">Model</label><input id="gpt-model" type="text" value="{{ gpt.model }}" maxlength="80">
     <p class="small muted">API base URL: <code>{{ gpt.base_url }}</code> (set <code>OPENAI_BASE_URL</code> to change).</p>
     <div class="row"><button class="btn" type="submit">Save</button><button class="btn ghost" id="gpt-test" type="button">Test connection</button><button class="btn ghost" id="gpt-clear" type="button">Remove key</button></div>
+    <div id="gpt-result" role="status" aria-live="polite"></div>
   </form></section>
 
 <section class="card"><h2>Backups</h2>
