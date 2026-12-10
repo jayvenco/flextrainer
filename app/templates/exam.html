@@ -69,6 +69,17 @@
 </section>
 
 <section class="card">
+  <div class="row between"><h2>Study material</h2><a class="small" href="{{ base }}/library">open library</a></div>
+  <p class="muted small">Your own notes and reading for this exam. PDF files and pictures open in the browser. These are not turned into questions.</p>
+  {% set show_exam = false %}{% include "_materials.html" %}
+  <form id="material-form" data-exam="{{ exam.id }}">
+    <label class="f" for="mat-files">Add files (PDF, Word, Markdown, text or pictures; at most 50 MB each)</label>
+    <input id="mat-files" type="file" multiple accept=".pdf,.docx,.md,.markdown,.txt,.png,.jpg,.jpeg,.gif,.webp">
+    <p><button class="btn" type="submit">Upload material</button></p>
+  </form>
+</section>
+
+<section class="card">
   <div class="row between"><h2>ChatGPT check</h2>
     <div class="row"><button class="btn" id="verify-all" type="button" {{ '' if gpt else 'disabled' }}>Check unchecked questions</button>
     <button class="btn ghost" id="verify-redo" type="button" {{ '' if gpt else 'disabled' }}>Re-check all</button></div></div>
@@ -135,4 +146,4 @@
   <div class="row end"><button class="btn ghost" type="button" id="exam-cancel">Cancel</button><button class="btn" type="submit">Save</button></div>
 </form></dialog>
 {% endblock %}
-{% block scripts %}<script src="{{ base }}/static/js/imports.js"></script><script src="{{ base }}/static/js/exam.js"></script>{% endblock %}
+{% block scripts %}<script src="{{ base }}/static/js/imports.js"></script><script src="{{ base }}/static/js/exam.js"></script><script src="{{ base }}/static/js/library.js"></script>{% endblock %}

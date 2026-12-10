@@ -4,6 +4,7 @@ All notable changes to FlexTrainer. Format: [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 ### Added
+- **Library**: upload your own notes and study material (PDF, Word, Markdown, text, pictures; 50 MB each), general or per exam. PDF files and pictures open directly in the browser, other types show as readable text; download, rename and delete. Material is part of backups and survives deleting its exam. Backups up to 2 GB can be restored (was 300 MB).
 - **Timer** in practice sessions: a stopwatch you start and pause with the button or `T`. The time is saved with the session, so it continues when you resume, and the summary shows the total and the average per question. It stops by itself when the session is complete.
 
 ### Changed

@@ -56,6 +56,20 @@ class Source(Base):
     exam: Mapped[Exam] = relationship(back_populates="sources")
 
 
+class Material(Base):
+    """Own notes and study material. Kept when its exam is deleted (it becomes general)."""
+
+    __tablename__ = "materials"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    exam_id: Mapped[int | None] = mapped_column(ForeignKey("exams.id", ondelete="SET NULL"), nullable=True, index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    filename: Mapped[str] = mapped_column(String(300))
+    mime: Mapped[str] = mapped_column(String(100))
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    added_at: Mapped[dt.datetime] = mapped_column(DateTime, default=now)
+
+
 class ImportJob(Base):
     """One file, URL or pasted text being imported, kept as a short history."""
 

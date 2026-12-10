@@ -29,6 +29,7 @@ One container, one SQLite file, no external services required.
 - **ChatGPT check of every question**: compares ChatGPT's answer with your key, adds a short explanation and a
   *suggested* reference link, and supplies a key when your source has none. Disputed questions are flagged; one click
   adopts ChatGPT's answer. Links come from the model: verify them before relying on them.
+- **Library** for your own notes and study material (up to 50 MB per file), general or per exam; PDF files and pictures open straight in the browser. Included in backups, so a large library makes larger backups.
 - 5 themes (2 light, 3 dark, AA contrast), 5 bundled fonts and adjustable text size, responsive, installable PWA, keyboard shortcuts.
 - Weekly backups (SQLite online backup), export, import/restore with safety copy.
 - `/health` and `/ready`, structured logs with a log viewer, About page with changelog and update notice.

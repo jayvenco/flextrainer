@@ -402,3 +402,41 @@ def test_session_timer_is_saved(auth):
     assert c.post(f"/ui/sessions/{sid}/timer", json={"seconds": -1}).status_code == 422
     assert c.post(f"/ui/sessions/{sid}/timer", json={"seconds": 10**9}).status_code == 422
     assert 'id="timer-btn"' in c.get(f"/practice/{sid}").text
+
+
+def test_study_material_library(auth):
+    c = auth
+    exam = c.post("/ui/exams", json={"title": "Library"}).json()["id"]
+    pdf = b"%PDF-1.4\n%demo\n"
+    files = [
+        ("files", ("Mijn notities é.pdf", pdf, "application/pdf")),
+        ("files", ("summary.md", b"# Hoofdstuk 1\n<script>alert(1)</script>", "text/markdown")),
+        ("files", ("evil.html", b"<script>alert(1)</script>", "text/html")),
+        ("files", ("fake.pdf", b"<html>", "application/pdf")),
+    ]
+    res = c.post("/ui/materials", files=files, data={"exam_id": str(exam)}).json()["results"]
+    assert [bool(r["error"]) for r in res] == [False, False, True, True]
+    pdf_id, md_id = res[0]["id"], res[1]["id"]
+
+    r = c.get(f"/ui/materials/{pdf_id}/file")
+    assert r.content == pdf and r.headers["content-type"] == "application/pdf"
+    assert r.headers["content-disposition"].startswith("inline;")
+    assert c.get(f"/ui/materials/{pdf_id}/file?download=true").headers["content-disposition"].startswith("attachment;")
+    # text is never served as a renderable document, only escaped inside our own page
+    assert c.get(f"/ui/materials/{md_id}/file").headers["content-disposition"].startswith("attachment;")
+    page = c.get(f"/library/{md_id}")
+    assert "Hoofdstuk 1" in page.text and "<script>alert(1)</script>" not in page.text
+    assert "Mijn notities é" in c.get("/library").text and "Mijn notities é" in c.get(f"/exams/{exam}").text
+
+    assert c.patch(f"/ui/materials/{pdf_id}", json={"title": "Samenvatting"}).status_code == 200
+    assert "Samenvatting" in c.get("/library").text
+    assert c.delete(f"/ui/exams/{exam}").status_code == 200  # material survives its exam
+    assert "Samenvatting" in c.get("/library").text
+    assert c.delete(f"/ui/materials/{pdf_id}").status_code == 200
+    assert c.get(f"/ui/materials/{pdf_id}/file").status_code == 404
+
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    assert TestClient(app).get(f"/ui/materials/{md_id}/file", follow_redirects=False).status_code in (401, 403)

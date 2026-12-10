@@ -1,0 +1,19 @@
+{% if materials %}
+<ul class="plain materials">
+  {% for m in materials %}
+  <li class="row between">
+    <span>{{ '📕' if m.mime == 'application/pdf' else ('🖼' if m.mime.startswith('image/') else '📝') }}&nbsp;
+      <a href="{{ base }}{{ '/ui/materials/%d/file'|format(m.id) if m.direct else '/library/%d'|format(m.id) }}" target="_blank" rel="noopener">{{ m.title }}</a>
+      <span class="muted small">{{ m.size }} · {{ m.added }}{% if show_exam %} · {{ m.exam_title or 'General' }}{% endif %}</span></span>
+    <span class="row"><a class="btn ghost sm" href="{{ base }}/ui/materials/{{ m.id }}/file?download=true">Download</a>
+      <button class="btn ghost sm" type="button" data-ren-mat="{{ m.id }}" data-title="{{ m.title }}">Rename</button>
+      <button class="btn danger sm" type="button" data-del-mat="{{ m.id }}" data-title="{{ m.title }}">Delete</button></span>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}<p class="muted small">No study material yet.</p>{% endif %}
+<dialog id="mat-dialog"><form method="dialog" id="mat-form" class="dlg">
+  <h2>Rename material</h2>
+  <label class="f" for="mat-title">Title</label><input id="mat-title" type="text" maxlength="300" required>
+  <div class="row end"><button class="btn ghost" type="button" id="mat-cancel">Cancel</button><button class="btn" type="submit">Save</button></div>
+</form></dialog>

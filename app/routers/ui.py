@@ -16,8 +16,8 @@ from sqlalchemy.orm import Session
 from ..config import FONT_SIZES, FONTS, THEMES
 from ..database import get_db
 from ..deps import throttled, ui_user
-from ..models import Attempt, Exam, Image, ImportJob, PracticeSession, Question, Source, User, now
-from ..services import backup, exams, extract, gpt, images, imports, parser, scraper, store
+from ..models import Attempt, Exam, Image, ImportJob, Material, PracticeSession, Question, Source, User, now
+from ..services import backup, exams, extract, gpt, images, imports, library, parser, scraper, store
 
 log = logging.getLogger("flextrainer.ui")
 router = APIRouter(prefix="/ui", include_in_schema=False)
@@ -693,6 +693,80 @@ def summary(sid: int, user: User = Depends(ui_user), db: Session = Depends(get_d
     }
 
 
+# ---------- library: notes and study material ----------
+
+
+def _material(db: Session, material_id: int) -> Material:
+    m = db.get(Material, material_id)
+    if not m:
+        raise HTTPException(404, "Material not found")
+    return m
+
+
+@router.post("/materials")
+def add_materials(
+    files: Annotated[list[UploadFile], File()],
+    exam_id: Annotated[int | None, Form()] = None,
+    user: User = Depends(throttled),
+    db: Session = Depends(get_db),
+):
+    if exam_id is not None:
+        _exam(db, exam_id)
+    if len(files) > library.MAX_FILES:
+        raise HTTPException(422, f"Upload at most {library.MAX_FILES} files at once.")
+    results = []
+    for f in files:
+        name = (f.filename or "file").rsplit("/", 1)[-1][:300]
+        data = f.file.read(library.MAX_BYTES + 1)
+        try:
+            mime = library.check(name, data)
+        except library.LibraryError as exc:
+            results.append({"name": name, "id": None, "error": str(exc)})
+            continue
+        title = name.rsplit(".", 1)[0] or name
+        m = Material(exam_id=exam_id, title=title, filename=name, mime=mime, size=len(data), data=data)
+        db.add(m)
+        db.commit()
+        results.append({"name": name, "id": m.id, "error": ""})
+    return {"results": results}
+
+
+@router.get("/materials/{material_id}/file")
+def material_file(
+    material_id: int, download: bool = False, user: User = Depends(ui_user), db: Session = Depends(get_db)
+):
+    m = _material(db, material_id)
+    # only PDF and pictures may render in the browser; anything else is always a download
+    download = download or not library.opens_directly(m.mime)
+    return Response(
+        m.data,
+        media_type=m.mime,
+        headers={
+            "Content-Disposition": library.disposition(m.filename, download),
+            "Cache-Control": "private, no-cache",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+class MaterialIn(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+
+
+@router.patch("/materials/{material_id}")
+def rename_material(material_id: int, body: MaterialIn, user: User = Depends(ui_user), db: Session = Depends(get_db)):
+    _material(db, material_id).title = body.title.strip()
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/materials/{material_id}")
+def delete_material(material_id: int, user: User = Depends(ui_user), db: Session = Depends(get_db)):
+    db.delete(_material(db, material_id))
+    db.commit()
+    return {"ok": True}
+
+
 # ---------- settings: ChatGPT ----------
 
 
@@ -773,11 +847,10 @@ def delete_backup(name: str, user: User = Depends(ui_user)):
 
 @router.post("/backups/import")
 def import_backup(file: Annotated[UploadFile, File()], user: User = Depends(ui_user)):
-    data = file.file.read(300 * 1024 * 1024 + 1)
-    if len(data) > 300 * 1024 * 1024:
-        raise HTTPException(413, "Backup is larger than 300 MB.")
+    if (file.size or 0) > 2 * 1024 * 1024 * 1024:
+        raise HTTPException(413, "Backup is larger than 2 GB.")
     try:
-        backup.restore(data)
+        backup.restore(file.file)
     except backup.BackupError as exc:
         raise HTTPException(422, str(exc)) from exc
     log.warning("Database restored from an uploaded backup")

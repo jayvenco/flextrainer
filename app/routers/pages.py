@@ -10,9 +10,9 @@ from .. import logging_setup
 from ..config import settings
 from ..database import get_db
 from ..deps import client_ip, page_user, session_user
-from ..models import Exam, PracticeSession, User
+from ..models import Exam, Material, PracticeSession, User
 from ..security import hash_password, login_limiter, make_session, verify_password
-from ..services import backup, exams, store, updates
+from ..services import backup, exams, library, store, updates
 from ..templating import render
 
 router = APIRouter(include_in_schema=False)
@@ -135,6 +135,7 @@ def exam_page(exam_id: int, request: Request, user: User = Depends(page_user), d
             "stats": exams.exam_stats(db, exam),
             "questions": [exams.question_json(q) for q in exam.questions],
             "sources": exam.sources,
+            "materials": _materials(db, exam.id),
             "gpt": store.openai_config(db)["configured"],
             "job": exams.verify_status(exam.id),
         },
@@ -169,6 +170,45 @@ def settings_page(request: Request, user: User = Depends(page_user), db: Session
             },
         },
     )
+
+
+def _materials(db: Session, exam_id: int | None = None) -> list[dict]:
+    q = db.query(Material, Exam.title).outerjoin(Exam, Exam.id == Material.exam_id)
+    if exam_id is not None:
+        q = q.filter(Material.exam_id == exam_id)
+    return [
+        {
+            "id": m.id,
+            "title": m.title,
+            "mime": m.mime,
+            "direct": library.opens_directly(m.mime),
+            "size": library.human_size(m.size),
+            "added": m.added_at.strftime("%Y-%m-%d"),
+            "exam_title": title,
+        }
+        for m, title in q.order_by(Material.id.desc())
+    ]
+
+
+@router.get("/library", response_class=HTMLResponse)
+def library_page(request: Request, user: User = Depends(page_user), db: Session = Depends(get_db)):
+    all_exams = db.query(Exam).order_by(Exam.title).all()
+    return render(
+        request,
+        "library.html",
+        {"user": user, "active": "library", "materials": _materials(db), "all_exams": all_exams},
+    )
+
+
+@router.get("/library/{material_id}", response_class=HTMLResponse)
+def material_page(material_id: int, request: Request, user: User = Depends(page_user), db: Session = Depends(get_db)):
+    m = db.get(Material, material_id)
+    if not m:
+        raise HTTPException(404, "Material not found")
+    if library.opens_directly(m.mime):
+        return RedirectResponse(f"{settings.base_path}/ui/materials/{m.id}/file", status_code=303)
+    preview = library.text_preview(m.filename, m.data)
+    return render(request, "material.html", {"user": user, "active": "library", "material": m, "preview": preview})
 
 
 @router.get("/imports", response_class=HTMLResponse)

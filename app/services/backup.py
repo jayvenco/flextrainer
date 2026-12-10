@@ -5,10 +5,12 @@ from __future__ import annotations
 import datetime as dt
 import io
 import json
+import shutil
 import sqlite3
 import tempfile
 import zipfile
 from pathlib import Path
+from typing import BinaryIO
 
 from ..config import BACKUP_DIR, DATA_DIR, settings
 from ..database import SessionLocal, engine
@@ -89,9 +91,9 @@ def prune(keep: int) -> None:
         old.unlink(missing_ok=True)
 
 
-def restore(data: bytes) -> None:
+def restore(source: bytes | BinaryIO) -> None:
     try:
-        zf = zipfile.ZipFile(io.BytesIO(data))
+        zf = zipfile.ZipFile(io.BytesIO(source) if isinstance(source, bytes) else source)
     except zipfile.BadZipFile as exc:
         raise BackupError("That file is not a valid backup archive.") from exc
     names = zf.namelist()
@@ -101,7 +103,8 @@ def restore(data: bytes) -> None:
         raise BackupError("Unsafe archive.")
     with tempfile.TemporaryDirectory() as tmp:
         cand = Path(tmp) / "app.db"
-        cand.write_bytes(zf.read("app.db"))
+        with zf.open("app.db") as src_file, cand.open("wb") as out:
+            shutil.copyfileobj(src_file, out)
         try:
             check = sqlite3.connect(cand)
             ok = check.execute("PRAGMA integrity_check").fetchone()[0] == "ok"

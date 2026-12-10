@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Library · {{ app_name }}{% endblock %}
+{% block body %}
+<div class="hero"><h1>Library</h1><p class="muted">Your own notes and study material. PDF files and pictures open in the browser.</p></div>
+<section class="card"><h2>Upload</h2>
+  <form id="material-form" data-exam="">
+    <label class="f" for="mat-exam">Belongs to</label>
+    <select id="mat-exam"><option value="">General (no exam)</option>{% for e in all_exams %}<option value="{{ e.id }}">{{ e.title }}</option>{% endfor %}</select>
+    <label class="f" for="mat-files">Files (PDF, Word, Markdown, text or pictures; at most 50 MB each)</label>
+    <input id="mat-files" type="file" multiple accept=".pdf,.docx,.md,.markdown,.txt,.png,.jpg,.jpeg,.gif,.webp">
+    <p><button class="btn" type="submit">Upload</button></p>
+  </form>
+</section>
+<section class="card"><h2>All material ({{ materials|length }})</h2>
+  {% set show_exam = true %}{% include "_materials.html" %}
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ base }}/static/js/library.js"></script>{% endblock %}
