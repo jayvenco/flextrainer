@@ -209,3 +209,39 @@ fieldset.chips{border:0;padding:0;margin:0 0 14px;display:flex;flex-wrap:wrap;ga
 .qn-panel[hidden]{display:none}.qn-panel textarea{width:100%;margin:10px 0 8px}.qn-text{white-space:pre-wrap;overflow-wrap:anywhere}.toast{bottom:84px}
 @media (max-width:720px){.ws.reader{grid-template-columns:minmax(0,1fr)}.ws.reader .index{position:static;max-height:260px;display:block}}
 @media print{.qn-fab,.qn-panel{display:none!important}}
+
+/* ---------- compact spacing (overrides the base sizes above) ---------- */
+body{line-height:1.4}
+h1{font-size:1.45rem;margin:.1rem 0 .25rem}h2{font-size:1.1rem;margin:.8rem 0 .35rem}h3{font-size:.97rem;margin:.6rem 0 .2rem}
+p{margin:.4rem 0}.card>h2:first-child,.dlg>h2:first-child{margin-top:0}
+.wrap{max-width:1040px;padding:0 14px}
+.top .wrap{min-height:46px;gap:4px 12px;padding-top:3px;padding-bottom:3px}.brand svg{width:23px;height:23px}
+.nav{gap:2px}.nav a{padding:4px 9px;font-size:.88rem}
+select,input[type=text],input[type=password],input[type=number],input[type=file],input[type=url],textarea{padding:6px 9px;border-radius:8px}
+select{padding:4px 8px}textarea{min-height:80px}
+.btn{padding:6px 12px;border-radius:8px;gap:6px;font-size:.93rem}.btn.sm{padding:3px 9px;font-size:.83rem}.btn.big{font-size:1rem;padding:8px 20px}
+label.f{margin:8px 0 3px}.check{margin:3px 0;gap:6px}.check input{width:16px;height:16px}
+.card,section.card{padding:13px 15px;margin:9px 0;border-radius:12px}.cards .card{margin:0}
+.grid{gap:9px}.row{gap:7px}
+.hero{padding:12px 0 4px}
+td,th{padding:5px 7px}.plain li{padding:3px 0}
+.alert{padding:7px 10px;margin:7px 0}.empty{padding:22px 14px}
+.bar{height:7px;margin:6px 0}
+.stat{padding:7px}.stat b{font-size:1.3rem}.stat span{font-size:.8rem}
+details.q{padding:4px 0}.qbody{padding:4px 0 2px 22px}.opts{margin:.2rem 0 .3rem 1.3rem}.opts li{padding:0}
+.quiz{min-height:0}.qtext{font-size:1.08rem;margin:.1rem 0 .55rem}.hint{margin:-.2rem 0 .5rem}
+.optlist{gap:6px;margin-bottom:9px}.opt{padding:6px 10px;gap:9px;border-radius:9px}.opt .k{flex-basis:23px;height:23px;border-radius:6px;font-size:.8rem}
+.verdict{padding:6px 10px;margin:4px 0 6px;border-radius:9px}.feedback p{margin:.25rem 0}.why{margin:5px 0}
+.open-answer{padding:9px;margin:6px 0}.score{font-size:1.9rem}
+.timer{margin:3px 0}.jobs .job{padding:4px 0}.footer{padding:16px 0 14px}
+.greet h1{margin-bottom:3px}.bubble{padding:5px 11px;margin:2px 0;border-radius:10px}
+.goal{margin-bottom:9px;border-left-width:5px}.goal .bar{margin:7px 0}.figures{gap:3px 20px}.figures dd{font-size:1.05rem}.figures dt{font-size:.8rem}
+.more{margin-top:4px}.add-goal{padding:6px 14px}
+.ws-head{margin-bottom:7px;padding-bottom:5px}.ws{grid-template-columns:195px minmax(0,1fr);gap:10px}.ws-tab{white-space:nowrap}.ws-side{gap:1px}.ws-tab{padding:5px 9px}
+.ws-main>.card,.ws-panel>.card{margin-bottom:9px}
+fieldset.chips{gap:5px;margin-bottom:8px}.chips legend{margin-bottom:3px}.chips span{padding:3px 10px}
+.qgrid{grid-template-columns:repeat(auto-fill,minmax(32px,1fr));gap:4px;margin-top:5px}.qcell{padding:2px 0;border-radius:6px;border-width:1.5px}
+.ws.reader{grid-template-columns:250px minmax(0,1fr)}.index{padding:9px}.index-part{margin-top:7px}.index li{padding:1px 0;gap:6px}
+.chapter{font-size:.97rem}.note p,.note li{line-height:1.45}.note ul{margin:.3rem 0;padding-left:1.2rem}.rule{padding:4px 9px}
+.note th,.note td{padding:3px 8px}.selfq{margin:6px 0}
+@media (max-width:720px){.ws,.ws.reader{grid-template-columns:minmax(0,1fr)}.top .wrap{padding:3px 12px}}
