@@ -25,7 +25,10 @@
       parts.push(bar, h('p', { class: 'small muted' }, `${j.stage}${known ? ` (${j.step} of ${j.steps})` : ''}` + (j.status === 'running' ? ` · ${duration(j.seconds)}` : '')));
     } else {
       const bits = [];
-      if (j.status === 'done') {
+      if (j.status === 'done' && j.kind === 'notes') {
+        bits.push(`${j.added} study note(s) written`, `took ${duration(j.seconds)}`);
+        parts.push(h('p', {}, h('a', { href: `${ft.BASE}/exams/${j.exam_id}/notes` }, 'Read the notes')));
+      } else if (j.status === 'done') {
         bits.push(`${j.added} question(s) added`);
         if (j.images) bits.push(`${j.images} picture(s)`);
         if (j.duplicates) bits.push(`${j.duplicates} duplicate(s) skipped`);
@@ -45,7 +48,10 @@
       let running = false;
       jobs.forEach((j) => {
         if (j.status === 'queued' || j.status === 'running') { running = true; wasActive.add(j.id); }
-        else if (wasActive.delete(j.id) && j.added) newQuestions = true;
+        else if (wasActive.delete(j.id)) {
+          if (j.kind === 'notes') { if (document.getElementById('make-notes') && j.status === 'done') location.reload(); }
+          else if (j.added) newQuestions = true;
+        }
       });
       box.replaceChildren();
       if (!jobs.length) box.append(h('p', { class: 'muted small' }, 'No imports yet.'));

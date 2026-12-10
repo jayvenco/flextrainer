@@ -26,6 +26,8 @@ One container, one SQLite file, no external services required.
 - **Practice**: smart mix (new first, then wrong), unseen only, wrong only or all. The result (✔/✘) is shown the moment
   you submit. Multiple-select questions and open questions (reveal + self-grade) are supported. Sessions are saved and
   can be resumed any time.
+- **Study tools**: review rounds with spaced repetition, exam simulations with a 70% pass mark and history, bookmarks with a
+  printable cheat sheet and your own notes, ChatGPT-written study notes, and a Dutch/original switch while practising.
 - **ChatGPT check of every question**: compares ChatGPT's answer with your key, adds a short explanation and a
   *suggested* reference link, and supplies a key when your source has none. Disputed questions are flagged; one click
   adopts ChatGPT's answer. Links come from the model: verify them before relying on them.
@@ -127,4 +129,4 @@ the default login redirects to the forced password change. Screenshots: `scripts
 [CHANGELOG](CHANGELOG.md) · [Architecture](docs/architecture.md) · [API](docs/api.md) · [CLAUDE.md](CLAUDE.md)
 
 ## Keyboard shortcuts (practice)
-`1`–`8` or `A`–`H` select · `Enter` submit / next · `S` skip · `T` start/pause the timer · `P` or `←` previous question · `R` reveal (open questions) · `Y`/`N` self-grade · `?` help
+`1`–`8` or `A`–`H` select · `Enter` submit / next · `S` skip · `T` start/pause the timer · `M` bookmark · `L` Dutch/original · `P` or `←` previous question · `R` reveal (open questions) · `Y`/`N` self-grade · `?` help

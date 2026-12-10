@@ -18,6 +18,12 @@
       location.href = ft.BASE + '/practice/' + r.id;
     } catch (err) { toast(err.message, true); }
   }));
+  document.querySelectorAll('[data-review]').forEach((b) => b.addEventListener('click', async () => {
+    try {
+      const r = await api('POST', '/ui/exams/' + b.dataset.review + '/sessions', { mode: 'review', count: null });
+      location.href = ft.BASE + '/practice/' + r.id;
+    } catch (err) { toast(err.message, true); }
+  }));
   const act = (attr, fn) => document.querySelectorAll(`[${attr}]`).forEach((b) => b.addEventListener('click', async () => {
     try { await fn(b); } catch (err) { toast(err.message, true); }
   }));

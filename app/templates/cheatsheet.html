@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Cheat sheet · {{ exam.title }} · {{ app_name }}{% endblock %}
+{% block body %}
+<p class="small noprint"><a href="{{ base }}/exams/{{ exam.id }}">&larr; {{ exam.title }}</a></p>
+<div class="hero row between"><div><h1>Cheat sheet</h1><p class="muted">Your bookmarked questions with their answers and your own notes.</p></div>
+  {% if questions %}<div class="row noprint"><button class="btn ghost" type="button" id="print">Print</button><button class="btn" type="button" data-start="bookmarked">Practise these</button></div>{% endif %}</div>
+<div id="study-card" data-exam="{{ exam.id }}"></div>
+{% for q in questions %}
+<article class="card">
+  <p class="qtext">{{ q.text }}</p>
+  {% for iid in q.images %}<img class="qimg" src="{{ base }}/ui/images/{{ iid }}" alt="Picture that belongs to the question" loading="lazy">{% endfor %}
+  {% if q.qtype == 'mc' %}<ol class="opts" type="A">{% for o in q.options %}<li class="{{ 'right' if loop.index0 in q.effective_correct }}">{{ o }}</li>{% endfor %}</ol>
+  {% else %}<p><b>Answer:</b> {{ q.reference_answer or 'none yet' }}</p>{% endif %}
+  {% if q.explanation or q.verify_note %}<p class="small"><b>Why:</b> {{ q.explanation or q.verify_note }}</p>{% endif %}
+  {% if q.explain.signal %}<p class="small"><b>Signal:</b> {{ q.explain.signal }}</p>{% endif %}
+  <label class="f" for="note-{{ q.id }}">My note</label><textarea id="note-{{ q.id }}" rows="2" maxlength="2000">{{ q.note }}</textarea>
+  <p class="row noprint"><button class="btn sm" type="button" data-save-note="{{ q.id }}">Save note</button><button class="btn ghost sm" type="button" data-unmark="{{ q.id }}">Remove from cheat sheet</button></p>
+</article>
+{% else %}<div class="card empty"><p class="muted">Nothing here yet. Bookmark a question while practising (button or <kbd>M</kbd>).</p></div>{% endfor %}
+{% endblock %}
+{% block scripts %}<script src="{{ base }}/static/js/study.js"></script>{% endblock %}

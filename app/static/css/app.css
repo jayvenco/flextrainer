@@ -162,3 +162,13 @@ details.paste > summary { cursor: pointer; font-weight: 600; }
 /* library */
 .materials li{gap:8px;flex-wrap:wrap}
 pre.doc{white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit;margin:0;line-height:1.6}
+
+/* study */
+.qgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:6px;margin-top:8px}
+.qcell{font:inherit;color:inherit;background:transparent;border:2px solid color-mix(in srgb,currentColor 25%,transparent);border-radius:8px;padding:6px 0;cursor:pointer}
+.qcell.ok{border-color:#2e9e5b}.qcell.bad{border-color:#d9534f}.qcell.marked{text-decoration:underline;text-underline-offset:3px;font-weight:700}
+.note p,.note li{line-height:1.6}.rule{border-left:4px solid currentColor;padding:8px 12px}
+.tablewrap{overflow-x:auto}.note table{border-collapse:collapse;width:100%}.note th,.note td{border:1px solid color-mix(in srgb,currentColor 25%,transparent);padding:6px 10px;text-align:left;vertical-align:top}
+.selfq{margin:12px 0}.why{margin:10px 0}
+button[aria-pressed=true].btn.ghost{outline:2px solid currentColor}
+@media print{.nav,header,footer,.noprint,textarea:empty{display:none!important}.card{break-inside:avoid;box-shadow:none}}

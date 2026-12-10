@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from ..database import SessionLocal
 from ..models import Attempt, Exam, Image, PracticeSession, Question, Source, now
-from . import gpt, images, store
+from . import gpt, images, store, study
 from .parser import fingerprint
 
 
@@ -64,11 +64,14 @@ def question_json(q: Question, full: bool = True) -> dict:
         "source_id": q.source_id,
         "verify_status": q.verify_status,
         "images": q.images,
+        "bookmarked": q.bookmarked,
     }
     if full:
         out.update(
             correct=q.correct,
             explanation=q.explanation,
+            note=q.note,
+            why=q.explain,
             answer_text=q.answer_text,
             verify_note=q.verify_note,
             verify_link=q.verify_link,
@@ -85,6 +88,7 @@ def apply_verification(q: Question, res: dict) -> None:
     q.verify_link = res["link"]
     q.ai_correct_json = json.dumps(res["ai_correct"])
     q.ai_answer = res["ai_answer"]
+    q.explain_json = json.dumps(res.get("explain") or {})
     q.verified_at = now()
 
 
@@ -221,13 +225,23 @@ def exam_stats(db: Session, exam: Exam) -> dict:
         .scalar()
         or 0
     )
+    hist = study.history(db, exam.id)
+    sims = study.simulations(db, exam.id)
+    streaks = [hist[i]["streak"] for i in hist if i in live]
+    bookmarked = (
+        db.query(func.count(Question.id)).filter(Question.exam_id == exam.id, Question.bookmarked.is_(True)).scalar()
+    )
     return {
         "id": exam.id,
         "title": exam.title,
         "description": exam.description,
         "total": total,
         "attempted": len(latest),
-        "mastered": sum(1 for v in latest.values() if v),
+        "mastered": sum(1 for s in streaks if s >= study.MASTERED_STREAK),
+        "mastery": round(100 * sum(1 for s in streaks if s >= study.MASTERED_STREAK) / total) if total else 0,
+        "bookmarked": bookmarked or 0,
+        "simulations": sims,
+        "best_simulation": max((x["score"] for x in sims), default=None),
         "wrong": sum(1 for v in latest.values() if not v),
         "accuracy": round(100 * right / graded) if graded else None,
         "verified": verified,
@@ -236,7 +250,9 @@ def exam_stats(db: Session, exam: Exam) -> dict:
     }
 
 
-def create_session(db: Session, exam: Exam, mode: str, count: int | None, shuffle: bool) -> PracticeSession:
+def create_session(
+    db: Session, exam: Exam, mode: str, count: int | None, shuffle: bool, start_id: int | None = None
+) -> PracticeSession:
     qs = list(exam.questions)
     latest, _, _ = _latest_graded(db, exam.id)
     seen_ids = {
@@ -249,7 +265,22 @@ def create_session(db: Session, exam: Exam, mode: str, count: int | None, shuffl
     unseen = [q.id for q in qs if q.id not in seen_ids]
     wrong = [q.id for q in qs if latest.get(q.id) is False]
     rest = [q.id for q in qs if q.id not in set(unseen) | set(wrong)]
-    if mode == "unseen":
+    if start_id is not None:
+        # continue in exam order from the chosen question
+        mode, shuffle = "all", False
+        ids = [q.id for q in qs]
+        order = ids[ids.index(start_id) :] if start_id in ids else []
+    elif mode == "review":
+        order = study.review_round(qs, study.history(db, exam.id))
+        count, shuffle = None, False
+    elif mode == "exam":
+        order = [q.id for q in qs]
+        shuffle = True
+    elif mode == "bookmarked":
+        order = [q.id for q in qs if q.bookmarked]
+    elif mode == "disputed":
+        order = [q.id for q in qs if q.verify_status == "disputed"]
+    elif mode == "unseen":
         order = unseen
     elif mode == "wrong":
         order = wrong
@@ -266,9 +297,12 @@ def create_session(db: Session, exam: Exam, mode: str, count: int | None, shuffl
         order = order[:count]
     if not order:
         raise ExamError(
-            {"unseen": "There are no unseen questions left.", "wrong": "There are no wrongly answered questions."}.get(
-                mode, "This exam has no questions yet."
-            )
+            {
+                "unseen": "There are no unseen questions left.",
+                "wrong": "There are no wrongly answered questions.",
+                "bookmarked": "You have not bookmarked any question yet.",
+                "disputed": "There are no disputed questions.",
+            }.get(mode, "This exam has no questions yet.")
         )
     s = PracticeSession(exam_id=exam.id, mode=mode, order_json=json.dumps(order))
     # Only one open session per exam: finish older ones so "resume" is unambiguous.

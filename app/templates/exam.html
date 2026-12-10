@@ -15,6 +15,8 @@
   <div class="card stat"><b>{{ stats.accuracy if stats.accuracy is not none else '–' }}{% if stats.accuracy is not none %}%{% endif %}</b><span>accuracy</span></div>
 </section>
 
+{% include "_study.html" %}
+
 <section class="card">
   <h2>Practice</h2>
   {% if stats.total %}
@@ -22,7 +24,7 @@
     <a class="btn sm" href="{{ base }}/practice/{{ stats.session.id }}">Resume</a></div>{% endif %}
   <form id="start-form" class="row">
     <label class="sr" for="mode">Mode</label>
-    <select id="mode"><option value="smart">Smart mix (new, then wrong)</option><option value="unseen">Unseen only</option><option value="wrong">Wrong answers only</option><option value="all">All questions</option></select>
+    <select id="mode"><option value="smart">Smart mix (new, then wrong)</option><option value="unseen">Unseen only</option><option value="wrong">Wrong answers only</option><option value="all">All questions</option><option value="bookmarked">Bookmarked only</option><option value="disputed">Disputed only</option></select>
     <label class="sr" for="count">Number of questions</label>
     <select id="count"><option value="10">10 questions</option><option value="20" selected>20 questions</option><option value="50">50 questions</option><option value="">All</option></select>
     <button class="btn" type="submit">Start new session</button>
@@ -146,4 +148,4 @@
   <div class="row end"><button class="btn ghost" type="button" id="exam-cancel">Cancel</button><button class="btn" type="submit">Save</button></div>
 </form></dialog>
 {% endblock %}
-{% block scripts %}<script src="{{ base }}/static/js/imports.js"></script><script src="{{ base }}/static/js/exam.js"></script><script src="{{ base }}/static/js/library.js"></script>{% endblock %}
+{% block scripts %}<script src="{{ base }}/static/js/imports.js"></script><script src="{{ base }}/static/js/exam.js"></script><script src="{{ base }}/static/js/library.js"></script><script src="{{ base }}/static/js/study.js"></script>{% endblock %}

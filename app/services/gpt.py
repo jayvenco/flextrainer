@@ -24,6 +24,9 @@ VERIFY_SYSTEM = (
     '"answer" (short model answer for open questions, empty string for multiple choice), '
     '"agrees" (true if the provided answer key matches your answer, false if it does not, null if no key was given), '
     '"explanation" (at most 3 sentences saying why the answer is correct), '
+    '"why_wrong" (object mapping the letter of every other option to one sentence saying why it is wrong; '
+    "empty object for open questions), "
+    '"signal" (one sentence naming the words or facts in the question that decide the answer), '
     '"reference_url" (a stable public URL such as official documentation or an encyclopedia article that supports '
     "the answer; an empty string if you are not sure one exists; never invent URLs), "
     '"confidence" ("high", "medium" or "low").'
@@ -159,7 +162,87 @@ def verify_question(cfg: dict, q: dict) -> dict:
                 "ai_correct": [],
                 "ai_answer": "",
             }
-    return {"status": status, "note": explanation, "link": link, "ai_correct": ai_idx, "ai_answer": answer}
+    wrong = {}
+    if q["qtype"] == "mc" and isinstance(data.get("why_wrong"), dict):
+        for letter, why in data["why_wrong"].items():
+            idx = letters_to_idx(str(letter), len(q["options"]))
+            if len(idx) == 1 and idx[0] not in ai_idx and str(why).strip():
+                wrong[LETTERS[idx[0]]] = _clean(why, 400)
+    return {
+        "status": status,
+        "note": explanation,
+        "link": link,
+        "ai_correct": ai_idx,
+        "ai_answer": answer,
+        "explain": {"wrong": wrong, "signal": _clean(data.get("signal") or "", 400)},
+    }
+
+
+def _clean(value: object, limit: int) -> str:
+    return re.sub(r"\s+", " ", str(value or "")).strip()[:limit]
+
+
+NOTES_SYSTEM = (
+    "You write study notes for an exam from the material you get. Reply ONLY with JSON: "
+    '{"notes":[{"title":"...","rule":"one sentence decision rule","theory":["paragraph","paragraph"],'
+    '"table":{"headers":["..."],"rows":[["..."]]},"mnemonic":"...","pitfalls":["..."],'
+    '"questions":[{"text":"...","options":["...","...","...","..."],"correct":["B"],"explanation":"..."}]}]}. '
+    "Write 1 to 6 notes, one per topic, in the language of the material. Use only facts that are in the material or "
+    "are common knowledge for the topic; never invent. Use plain text without Markdown. Leave table empty when "
+    "nothing is worth comparing. Give 2 or 3 questions per note."
+)
+
+TRANSLATE_SYSTEM = (
+    "Translate the string values of the JSON object you get into Dutch. Keep product names, technical terms that "
+    "exams use in English, code and numbers unchanged. Reply ONLY with a JSON object with exactly the same keys "
+    "and the same array lengths."
+)
+
+
+def write_notes(cfg: dict, text: str, max_chunks: int = 8, on_chunk=None) -> list[dict]:
+    """Study notes from material. Every field is normalised to plain strings."""
+    notes: list[dict] = []
+    chunks = _chunks(text, 12000)[:max_chunks]
+    for n, chunk in enumerate(chunks, 1):
+        if on_chunk:
+            on_chunk(n, len(chunks))
+        data = _chat(cfg, NOTES_SYSTEM, chunk, timeout=180)
+        for item in data.get("notes") or []:
+            if not isinstance(item, dict) or not _clean(item.get("title"), 300):
+                continue
+            table = item.get("table") if isinstance(item.get("table"), dict) else {}
+            headers = [_clean(c, 200) for c in _list(table.get("headers"))][:6]
+            rows = [[_clean(c, 300) for c in _list(r)][: len(headers)] for r in _list(table.get("rows"))][:20]
+            notes.append(
+                {
+                    "title": _clean(item["title"], 300),
+                    "rule": _clean(item.get("rule"), 600),
+                    "theory": [_clean(p, 3000) for p in _list(item.get("theory")) if _clean(p, 3000)][:12],
+                    "table": {"headers": headers, "rows": [r for r in rows if r]},
+                    "mnemonic": _clean(item.get("mnemonic"), 600),
+                    "pitfalls": [_clean(p, 600) for p in _list(item.get("pitfalls")) if _clean(p, 600)][:8],
+                    "questions": _normalise({"questions": _list(item.get("questions"))}, force_mc=True)[:5],
+                }
+            )
+    return notes
+
+
+def _list(value: object) -> list:
+    return value if isinstance(value, list) else []
+
+
+def translate(cfg: dict, strings: dict) -> dict:
+    """Translate {key: str | list[str]} to Dutch, keeping the shape; anything odd falls back to the original."""
+    data = _chat(cfg, TRANSLATE_SYSTEM, json.dumps(strings, ensure_ascii=False), timeout=60)
+    out = {}
+    for key, original in strings.items():
+        value = data.get(key)
+        if isinstance(original, list):
+            ok = isinstance(value, list) and len(value) == len(original)
+            out[key] = [str(v) for v in value] if ok else original
+        else:
+            out[key] = value if isinstance(value, str) and value.strip() else original
+    return out
 
 
 def _chunks(text: str, size: int = 9000) -> list[str]:

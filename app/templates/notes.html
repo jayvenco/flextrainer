@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Study notes · {{ exam.title }} · {{ app_name }}{% endblock %}
+{% block body %}
+<p class="small"><a href="{{ base }}/exams/{{ exam.id }}">&larr; {{ exam.title }}</a></p>
+<div class="hero row between"><div><h1>Study notes</h1><p class="muted">Written by ChatGPT from this exam's study material (or from its questions when there is none). Verify before relying on them.</p></div>
+  <button class="btn" type="button" id="make-notes" data-replace="{{ 1 if notes else 0 }}" {{ '' if gpt else 'disabled' }}>{{ 'Rewrite notes' if notes else 'Write study notes' }}</button></div>
+{% if not gpt %}<p class="small"><a href="{{ base }}/settings">Add your ChatGPT API key in Settings.</a></p>{% endif %}
+<div id="study-card" data-exam="{{ exam.id }}"></div>
+<h2 class="sr">Import status</h2>
+<div id="import-list" data-exam="{{ exam.id }}" data-limit="1" aria-live="polite"></div>
+{% if notes %}
+<nav class="card" aria-label="Notes index"><b>{{ notes|selectattr('done')|list|length }} of {{ notes|length }} done</b>
+  <ul class="plain">{% for n in notes %}<li><a href="#note-{{ n.id }}">{{ '✔ ' if n.done }}{{ n.title }}</a></li>{% endfor %}</ul></nav>
+{% for n in notes %}{% set b = n.body %}
+<article class="card note" id="note-{{ n.id }}">
+  <h2>{{ n.title }}</h2>
+  {% if b.rule %}<p class="rule"><b>Decision rule:</b> {{ b.rule }}</p>{% endif %}
+  {% for p in b.theory %}<p>{{ p }}</p>{% endfor %}
+  {% if b.table and b.table.headers and b.table.rows %}<div class="tablewrap"><table><thead><tr>{% for c in b.table.headers %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for r in b.table.rows %}<tr>{% for c in r %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% endif %}
+  {% if b.mnemonic %}<p><b>Memory aid:</b> {{ b.mnemonic }}</p>{% endif %}
+  {% if b.pitfalls %}<h3>Common mistakes</h3><ul>{% for p in b.pitfalls %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}
+  {% if b.questions %}<h3>Check yourself</h3>
+    {% for q in b.questions %}<div class="selfq"><p><b>{{ q.text }}</b></p><ol class="opts" type="A">{% for o in q.options %}<li>{{ o }}</li>{% endfor %}</ol>
+      <details><summary>Show answer</summary><p>{% for i in q.correct %}{{ 'ABCDEFGH'[i] }}. {{ q.options[i] }} {% endfor %}{% if q.explanation %}— {{ q.explanation }}{% endif %}</p></details></div>{% endfor %}
+    <p><button class="btn ghost sm" type="button" data-add-questions="{{ n.id }}">Add these questions to the exam</button></p>
+  {% endif %}
+  <label class="check"><input type="checkbox" data-done="{{ n.id }}" {{ 'checked' if n.done }}> I have worked through this note</label>
+</article>
+{% endfor %}
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ base }}/static/js/imports.js"></script><script src="{{ base }}/static/js/study.js"></script>{% endblock %}

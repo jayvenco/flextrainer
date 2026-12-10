@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -16,8 +17,8 @@ from sqlalchemy.orm import Session
 from ..config import FONT_SIZES, FONTS, THEMES
 from ..database import get_db
 from ..deps import throttled, ui_user
-from ..models import Attempt, Exam, Image, ImportJob, Material, PracticeSession, Question, Source, User, now
-from ..services import backup, exams, extract, gpt, images, imports, library, parser, scraper, store
+from ..models import Attempt, Exam, Image, ImportJob, Material, PracticeSession, Question, Source, StudyNote, User, now
+from ..services import backup, exams, extract, gpt, images, imports, library, parser, scraper, store, study
 
 log = logging.getLogger("flextrainer.ui")
 router = APIRouter(prefix="/ui", include_in_schema=False)
@@ -502,15 +503,16 @@ def verify_progress(exam_id: int, user: User = Depends(ui_user)):
 
 
 class SessionIn(BaseModel):
-    mode: str = Field(default="smart", pattern="^(smart|unseen|wrong|all)$")
+    mode: str = Field(default="smart", pattern="^(smart|unseen|wrong|all|review|exam|bookmarked|disputed)$")
     count: int | None = Field(default=20, ge=1, le=1000)
     shuffle: bool = True
+    start_id: int | None = None  # begin at this question and continue in exam order
 
 
 @router.post("/exams/{exam_id}/sessions")
 def start_session(exam_id: int, body: SessionIn, user: User = Depends(ui_user), db: Session = Depends(get_db)):
     try:
-        s = exams.create_session(db, _exam(db, exam_id), body.mode, body.count, body.shuffle)
+        s = exams.create_session(db, _exam(db, exam_id), body.mode, body.count, body.shuffle, start_id=body.start_id)
     except exams.ExamError as exc:
         raise HTTPException(409, str(exc)) from exc
     return {"id": s.id}
@@ -531,6 +533,7 @@ def _feedback(q: Question, correct: bool | None, chosen: list[int]) -> dict:
         "correct_indexes": q.effective_correct,
         "key_source": "file" if q.correct else ("chatgpt" if q.ai_correct else None),
         "explanation": q.explanation,
+        "own_note": q.note,
         "answer": q.reference_answer,
         "ai": {
             "status": q.verify_status,
@@ -538,6 +541,7 @@ def _feedback(q: Question, correct: bool | None, chosen: list[int]) -> dict:
             "link": q.verify_link,
             "correct": q.ai_correct,
             "answer": q.ai_answer,
+            "why": q.explain,
         },
         "disputed": q.verify_status == "disputed",
     }
@@ -689,8 +693,109 @@ def summary(sid: int, user: User = Depends(ui_user), db: Session = Depends(get_d
         **{k: v for k, v in prog.items() if k != "next_id"},
         "accuracy": round(100 * prog["correct"] / graded) if graded else None,
         "timer_seconds": s.timer_seconds,
+        "mode": s.mode,
+        "score": round(100 * prog["correct"] / prog["total"]) if prog["total"] else 0,
+        "pass_mark": study.PASS_MARK,
         "wrong_items": [{"id": q.id, "text": q.text} for _, q in rows],
     }
+
+
+# ---------- bookmarks, own notes, translation, study notes ----------
+
+
+class MarkIn(BaseModel):
+    bookmarked: bool | None = None
+    note: str | None = Field(default=None, max_length=2000)
+
+
+@router.post("/questions/{qid}/mark")
+def mark_question(qid: int, body: MarkIn, user: User = Depends(ui_user), db: Session = Depends(get_db)):
+    q = _question(db, qid)
+    if body.bookmarked is not None:
+        q.bookmarked = body.bookmarked
+    if body.note is not None:
+        q.note = body.note.strip()
+    db.commit()
+    return {"bookmarked": q.bookmarked, "note": q.note}
+
+
+class TranslateIn(BaseModel):
+    session_id: int | None = None  # with an answer in this session, the explanation is translated too
+
+
+@router.post("/questions/{qid}/translate")
+def translate_question(qid: int, body: TranslateIn, user: User = Depends(throttled), db: Session = Depends(get_db)):
+    q = _question(db, qid)
+    strings: dict = {"text": q.text, "options": q.options}
+    answered = body.session_id is not None and (
+        db.query(Attempt.id).filter(Attempt.session_id == body.session_id, Attempt.question_id == q.id).first()
+    )
+    if answered:
+        why = q.explain
+        strings.update(
+            explanation=q.explanation,
+            note=q.verify_note,
+            signal=why["signal"],
+            wrong_letters=list(why["wrong"]),
+            wrong=list(why["wrong"].values()),
+        )
+    cache = json.loads(q.translation_json or "{}")
+    # keyed on the source text, so edits and new checks are translated again
+    key = hashlib.sha1(json.dumps(strings, sort_keys=True).encode()).hexdigest()
+    if key not in cache:
+        cfg = store.openai_config(db)
+        if not cfg["configured"]:
+            raise HTTPException(409, "Add your ChatGPT API key in Settings to translate questions.")
+        try:
+            source = {k: v for k, v in strings.items() if v and k != "wrong_letters"}
+            result = {**strings, **gpt.translate(cfg, source)}
+        except gpt.GptError as exc:
+            raise HTTPException(502, str(exc)) from exc
+        cache = dict(list(cache.items())[-3:])
+        cache[key] = result
+        q.translation_json = json.dumps(cache)
+        db.commit()
+    out = dict(cache[key])
+    if "wrong_letters" in out:
+        out["wrong"] = dict(zip(out.pop("wrong_letters"), out.get("wrong") or [], strict=False))
+    return out
+
+
+@router.post("/exams/{exam_id}/notes")
+def make_notes(exam_id: int, user: User = Depends(throttled), db: Session = Depends(get_db)):
+    """Write study notes in the background (followed on the Imports page)."""
+    exam = _exam(db, exam_id)
+    if not store.openai_config(db)["configured"]:
+        raise HTTPException(409, "Add your ChatGPT API key in Settings first.")
+    has_material = db.query(Material.id).filter(Material.exam_id == exam.id).first()
+    if not has_material and not exam.questions:
+        raise HTTPException(409, "Add study material or questions to this exam first.")
+    job = imports.create_job(db, exam, "notes", f"Study notes · {exam.title}")
+    imports.submit_notes(job.id)
+    return {"id": job.id}
+
+
+class DoneIn(BaseModel):
+    done: bool
+
+
+@router.post("/notes/{note_id}/done")
+def note_done(note_id: int, body: DoneIn, user: User = Depends(ui_user), db: Session = Depends(get_db)):
+    n = db.get(StudyNote, note_id)
+    if not n:
+        raise HTTPException(404, "Study note not found")
+    n.done = body.done
+    db.commit()
+    return {"done": n.done}
+
+
+@router.post("/notes/{note_id}/add-questions")
+def note_questions(note_id: int, user: User = Depends(ui_user), db: Session = Depends(get_db)):
+    n = db.get(StudyNote, note_id)
+    if not n:
+        raise HTTPException(404, "Study note not found")
+    added, dupes = exams.add_questions(db, _exam(db, n.exam_id), n.body.get("questions") or [], None)
+    return {"added": added, "duplicates": dupes}
 
 
 # ---------- library: notes and study material ----------

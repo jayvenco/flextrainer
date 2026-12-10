@@ -10,9 +10,9 @@ from .. import logging_setup
 from ..config import settings
 from ..database import get_db
 from ..deps import client_ip, page_user, session_user
-from ..models import Exam, Material, PracticeSession, User
+from ..models import Exam, Material, PracticeSession, StudyNote, User
 from ..security import hash_password, login_limiter, make_session, verify_password
-from ..services import backup, exams, library, store, updates
+from ..services import backup, exams, library, store, study, updates
 from ..templating import render
 
 router = APIRouter(include_in_schema=False)
@@ -136,10 +136,54 @@ def exam_page(exam_id: int, request: Request, user: User = Depends(page_user), d
             "questions": [exams.question_json(q) for q in exam.questions],
             "sources": exam.sources,
             "materials": _materials(db, exam.id),
+            **_study_context(db, exam),
             "gpt": store.openai_config(db)["configured"],
             "job": exams.verify_status(exam.id),
         },
     )
+
+
+def _study_context(db: Session, exam: Exam) -> dict:
+    hist = study.history(db, exam.id)
+    grid = [
+        {
+            "id": q.id,
+            "bookmarked": q.bookmarked,
+            "state": {True: "ok", False: "bad"}.get((hist.get(q.id) or {}).get("last"), "new"),
+        }
+        for q in exam.questions
+    ]
+    return {
+        "grid": grid,
+        "due": {k: len(v) for k, v in study.buckets(list(exam.questions), hist).items()},
+        "review_size": study.REVIEW_SIZE,
+        "pass_mark": study.PASS_MARK,
+        "mastered_streak": study.MASTERED_STREAK,
+        "note_count": db.query(StudyNote).filter(StudyNote.exam_id == exam.id).count(),
+    }
+
+
+def _exam_or_404(db: Session, exam_id: int) -> Exam:
+    exam = db.get(Exam, exam_id)
+    if not exam:
+        raise HTTPException(404, "Exam not found")
+    return exam
+
+
+@router.get("/exams/{exam_id}/cheatsheet", response_class=HTMLResponse)
+def cheatsheet_page(exam_id: int, request: Request, user: User = Depends(page_user), db: Session = Depends(get_db)):
+    exam = _exam_or_404(db, exam_id)
+    marked = [q for q in exam.questions if q.bookmarked]
+    return render(request, "cheatsheet.html", {"user": user, "active": "home", "exam": exam, "questions": marked})
+
+
+@router.get("/exams/{exam_id}/notes", response_class=HTMLResponse)
+def notes_page(exam_id: int, request: Request, user: User = Depends(page_user), db: Session = Depends(get_db)):
+    exam = _exam_or_404(db, exam_id)
+    notes = db.query(StudyNote).filter(StudyNote.exam_id == exam.id).order_by(StudyNote.position).all()
+    gpt_ready = store.openai_config(db)["configured"]
+    ctx = {"user": user, "active": "home", "exam": exam, "notes": notes, "gpt": gpt_ready}
+    return render(request, "notes.html", ctx)
 
 
 @router.get("/practice/{session_id}", response_class=HTMLResponse)
@@ -147,7 +191,17 @@ def practice_page(session_id: int, request: Request, user: User = Depends(page_u
     s = db.get(PracticeSession, session_id)
     if not s:
         raise HTTPException(404, "Practice session not found")
-    return render(request, "practice.html", {"user": user, "active": "home", "session": s, "exam": s.exam})
+    return render(
+        request,
+        "practice.html",
+        {
+            "user": user,
+            "active": "home",
+            "session": s,
+            "exam": s.exam,
+            "gpt": store.openai_config(db)["configured"],
+        },
+    )
 
 
 @router.get("/settings", response_class=HTMLResponse)

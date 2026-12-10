@@ -4,10 +4,17 @@ All notable changes to FlexTrainer. Format: [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 ### Added
+- **Exam simulation**: 20, 45, 60 or all questions at random against the clock, pass mark 70% (skipped counts as wrong), score history per exam and the best score on the card.
+- **Review round**: six questions mixed from new, wrong and due ones. Correct answers come back after 1, 3, 7 and 21 days.
+- **Richer ChatGPT explanations**: why each other option is wrong and which words in the question decide the answer. Questions checked before need a re-check to get this.
+- **Bookmarks and cheat sheet** with your own note per question, printable. New practice modes *Bookmarked only* and *Disputed only*, and a number grid to jump to a question.
+- **Study notes** written by ChatGPT from an exam's library material (or its questions): decision rule, theory, comparison table, memory aid, common mistakes and self-check questions you can add to the exam.
+- **Dutch / original** switch while practising (translated by ChatGPT, cached).
 - **Library**: upload your own notes and study material (PDF, Word, Markdown, text, pictures; 50 MB each), general or per exam. PDF files and pictures open directly in the browser, other types show as readable text; download, rename and delete. Material is part of backups and survives deleting its exam. Backups up to 2 GB can be restored (was 300 MB).
 - **Timer** in practice sessions: a stopwatch you start and pause with the button or `T`. The time is saved with the session, so it continues when you resume, and the summary shows the total and the average per question. It stops by itself when the session is complete.
 
 ### Changed
+- *Mastered* now means answered correctly **three times in a row** (before: correct the last time), so the percentage starts lower after this update.
 - Imports (upload, scrape, paste) now run in the background, one at a time. You can leave the page.
 
 ### Added

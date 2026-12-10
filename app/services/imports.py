@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -10,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from sqlalchemy.orm import Session
 
 from ..database import SessionLocal
-from ..models import Exam, ImportJob, Source, now
+from ..models import Exam, ImportJob, Material, Source, StudyNote, now
 from . import exams, extract, gpt, images, parser, scraper, store
 
 log = logging.getLogger("flextrainer.imports")
@@ -43,6 +44,70 @@ def submit(job_id: int, load: Callable[[Progress], tuple[extract.Doc, str, str]]
         _run(job_id, load, use_ai, generate)
     else:
         _executor.submit(_run, job_id, load, use_ai, generate)
+
+
+def submit_notes(job_id: int) -> None:
+    if RUN_INLINE:
+        _run_notes(job_id)
+    else:
+        _executor.submit(_run_notes, job_id)
+
+
+def _notes_source(db: Session, exam: Exam, progress: Progress) -> str:
+    """The exam's study material; without material, the questions and their explanations."""
+    texts = []
+    for m in db.query(Material).filter(Material.exam_id == exam.id).order_by(Material.id):
+        if m.mime.startswith("image/"):
+            continue
+        progress(f"Reading {m.title}"[:80])
+        try:
+            texts.append(extract.extract_text(m.filename, m.data))
+        except extract.ExtractError as exc:
+            log.warning("Material %s could not be read: %s", m.id, exc)
+    if any(t.strip() for t in texts):
+        return "\n\n".join(texts)
+    return "\n\n".join(
+        "\n".join([q.text, *(f"- {o}" for o in q.options), q.explanation or q.verify_note]) for q in exam.questions
+    )
+
+
+def _run_notes(job_id: int) -> None:
+    def progress(stage: str, step: int = 0, steps: int = 0) -> None:
+        _update(job_id, stage=stage, step=step, steps=steps)
+
+    _update(job_id, status="running", started_at=now(), stage="Starting")
+    try:
+        with SessionLocal() as db:
+            job = db.get(ImportJob, job_id)
+            exam = db.get(Exam, job.exam_id) if job else None
+            if not exam:
+                return
+            text = _notes_source(db, exam, progress)
+            cfg = store.openai_config(db)
+            notes = gpt.write_notes(
+                cfg, text, on_chunk=lambda n, total: progress("ChatGPT is writing study notes", n, total)
+            )
+            if notes:  # only replace the old notes when there is something new
+                db.query(StudyNote).filter(StudyNote.exam_id == exam.id).delete()
+                for pos, note in enumerate(notes, 1):
+                    db.add(StudyNote(exam_id=exam.id, position=pos, title=note["title"], body_json=json.dumps(note)))
+                db.commit()
+        _update(
+            job_id,
+            status="done" if notes else "failed",
+            stage="Finished" if notes else "Nothing written",
+            step=0,
+            steps=0,
+            found=len(notes),
+            added=len(notes),
+            message="" if notes else "ChatGPT returned no study notes.",
+            finished_at=now(),
+        )
+    except (gpt.GptError, extract.ExtractError) as exc:
+        _update(job_id, status="failed", stage="Failed", message=str(exc), finished_at=now())
+    except Exception:  # noqa: BLE001
+        log.exception("Writing study notes failed")
+        _update(job_id, status="failed", stage="Failed", message="Unexpected error, see the logs.", finished_at=now())
 
 
 def job_json(job: ImportJob, exam_title: str = "") -> dict:

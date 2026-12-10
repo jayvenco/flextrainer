@@ -70,6 +70,23 @@ class Material(Base):
     added_at: Mapped[dt.datetime] = mapped_column(DateTime, default=now)
 
 
+class StudyNote(Base):
+    """A chapter of study notes written by ChatGPT for one exam."""
+
+    __tablename__ = "study_notes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    exam_id: Mapped[int] = mapped_column(ForeignKey("exams.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    title: Mapped[str] = mapped_column(String(300))
+    body_json: Mapped[str] = mapped_column(Text, default="{}")
+    done: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=now)
+
+    @property
+    def body(self) -> dict:
+        return json.loads(self.body_json or "{}")
+
+
 class ImportJob(Base):
     """One file, URL or pasted text being imported, kept as a short history."""
 
@@ -128,6 +145,10 @@ class Question(Base):
     ai_correct_json: Mapped[str] = mapped_column(Text, default="[]")
     ai_answer: Mapped[str] = mapped_column(Text, default="")
     verified_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    explain_json: Mapped[str] = mapped_column(Text, default="{}", server_default="{}")  # why wrong + signal
+    translation_json: Mapped[str] = mapped_column(Text, default="{}", server_default="{}")  # cached Dutch text
+    bookmarked: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    note: Mapped[str] = mapped_column(Text, default="", server_default="")  # the owner's own note
     exam: Mapped[Exam] = relationship(back_populates="questions")
     attempts: Mapped[list["Attempt"]] = relationship(back_populates="question", cascade="all, delete-orphan")
 
@@ -142,6 +163,11 @@ class Question(Base):
     @property
     def correct(self) -> list[int]:
         return json.loads(self.correct_json or "[]")
+
+    @property
+    def explain(self) -> dict:
+        data = json.loads(self.explain_json or "{}")
+        return {"wrong": data.get("wrong") or {}, "signal": data.get("signal") or ""}
 
     @property
     def ai_correct(self) -> list[int]:

@@ -38,6 +38,45 @@
   window.addEventListener('pagehide', () => saveTimer(true));
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveTimer(true); });
 
+  // Bookmark and language. Elements with data-tr can be swapped for their Dutch translation.
+  let lang = localStorage.getItem('ft-lang') === 'nl' && $('[data-lang]') ? 'nl' : 'orig';
+  const translations = new Map();
+  const tr = (name, text, extra) => h('span', { 'data-tr': name, ...extra }, text);
+  function paintTools() {
+    const m = $('#mark-btn'); const marked = !!(cur && cur.bookmarked);
+    m.setAttribute('aria-pressed', marked ? 'true' : 'false'); m.textContent = marked ? '🔖 Bookmarked (M)' : '🔖 Bookmark (M)';
+    document.querySelectorAll('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.lang === lang ? 'true' : 'false'));
+  }
+  async function toggleMark() {
+    if (!cur) return;
+    const q = cur;
+    try { q.bookmarked = (await api('POST', `/ui/questions/${q.id}/mark`, { bookmarked: !q.bookmarked })).bookmarked; paintTools(); }
+    catch (e) { toast(e.message, true); }
+  }
+  async function applyLang() {
+    paintTools();
+    const els = () => stage.querySelectorAll('[data-tr]');
+    if (lang !== 'nl') { els().forEach((el) => { if (el.dataset.orig !== undefined) el.textContent = el.dataset.orig; }); return; }
+    if (!cur) return;
+    const qid = cur.id, answered_ = phase !== 'answer';
+    const key = `${qid}:${answered_}`;
+    try {
+      if (!translations.has(key)) translations.set(key, api('POST', `/ui/questions/${qid}/translate`, { session_id: answered_ ? Number(sid) : null }));
+      const t = await translations.get(key);
+      if (!cur || cur.id !== qid || lang !== 'nl') return;
+      els().forEach((el) => {
+        const name = el.dataset.tr;
+        const value = name === 'option' ? (t.options || [])[el.dataset.i] : name === 'wrong' ? (t.wrong || {})[el.dataset.letter] : t[name];
+        if (!value) return;
+        if (el.dataset.orig === undefined) el.dataset.orig = el.textContent;
+        el.textContent = value;
+      });
+    } catch (e) { translations.delete(key); lang = 'orig'; paintTools(); toast(e.message, true); }
+  }
+  function setLang(value) { lang = value; localStorage.setItem('ft-lang', value); applyLang(); }
+  document.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
+  $('#mark-btn').addEventListener('click', toggleMark);
+
   const setProgress = (done, total) => {
     const pct = total ? Math.round(100 * done / total) : 0;
     $('#pbar i').style.width = pct + '%'; $('#pbar').setAttribute('aria-valuenow', pct);
@@ -46,7 +85,10 @@
 
   async function load() {
     state = await api('GET', '/ui/sessions/' + sid); gpt = state.gpt;
-    if (!timer.init) { timer.init = true; timer.seconds = state.timer_seconds; timer.saved = state.timer_seconds; paintTimer(); }
+    if (!timer.init) {
+      timer.init = true; timer.seconds = state.timer_seconds; timer.saved = state.timer_seconds; paintTimer();
+      if (state.mode === 'exam' && !state.finished) startTimer(); // a simulation runs against the clock
+    }
     setProgress(state.answered, state.total);
     const q = await api('GET', `/ui/sessions/${sid}/question`);
     if (q.done) return showSummary();
@@ -57,13 +99,13 @@
   function render(index, total) {
     stage.replaceChildren();
     stage.append(h('p', { class: 'small muted' }, `Question ${index} of ${total}`),
-      h('p', { class: 'qtext', id: 'qtext' }, cur.text), pics(cur));
+      h('p', { class: 'qtext', id: 'qtext' }, tr('text', cur.text)), pics(cur));
     if (cur.qtype === 'mc') {
       if (cur.multi) stage.append(h('p', { class: 'hint' }, 'Select all that apply.'));
       const list = h('ul', { class: 'optlist', role: 'group', 'aria-labelledby': 'qtext' });
       cur.options.forEach((o, i) => {
         list.append(h('li', {}, h('button', { class: 'opt', type: 'button', 'aria-pressed': 'false', 'data-i': i, onclick: () => toggle(i) },
-          h('span', { class: 'k' }, L[i]), h('span', {}, o), h('span', { class: 'mark' }))));
+          h('span', { class: 'k' }, L[i]), tr('option', o, { 'data-i': i }), h('span', { class: 'mark' }))));
       });
       stage.append(list);
       stage.append(h('div', { class: 'row', id: 'actions' },
@@ -76,6 +118,7 @@
     }
     stage.append(h('div', { id: 'feedback', class: 'feedback', 'aria-live': 'polite' }));
     const first = stage.querySelector('.opt, #reveal'); if (first) first.focus({ preventScroll: true });
+    applyLang();
   }
 
   // Previous question: a read-only look at what was already answered (progress is not changed).
@@ -93,26 +136,27 @@
       const d = await api('GET', `/ui/sessions/${sid}/history/${n}`);
       const q = d.question, f = d.feedback; reviewing = true; phase = 'review'; cur = q; cur.reviewIndex = n;
       stage.replaceChildren(h('p', { class: 'small muted' }, `Reviewing question ${d.index} of ${d.count} answered`),
-        h('p', { class: 'qtext', id: 'qtext' }, q.text), pics(q));
+        h('p', { class: 'qtext', id: 'qtext' }, tr('text', q.text)), pics(q));
       if (q.qtype === 'mc') {
         const list = h('ul', { class: 'optlist', role: 'group', 'aria-labelledby': 'qtext' });
         q.options.forEach((o, i) => {
           const right = f.correct_indexes.includes(i), picked = f.chosen.includes(i);
           const b = h('button', { class: 'opt' + (right ? ' is-right' : '') + (f.correct !== null && picked && !right ? ' is-wrong' : ''), type: 'button', disabled: true },
-            h('span', { class: 'k' }, L[i]), h('span', {}, o), h('span', { class: 'mark' }, right ? '✔' : (picked && f.correct !== null ? '✘' : (picked ? '•' : ''))));
+            h('span', { class: 'k' }, L[i]), tr('option', o, { 'data-i': i }), h('span', { class: 'mark' }, right ? '✔' : (picked && f.correct !== null ? '✘' : (picked ? '•' : ''))));
           list.append(h('li', {}, b));
         });
         stage.append(list);
       } else if (f.answer) stage.append(h('div', { class: 'open-answer' }, f.answer));
       const fb = h('div', { id: 'feedback', class: 'feedback' });
       fb.append(d.skipped ? h('div', { class: 'verdict neutral', role: 'status' }, 'Skipped') : verdict(f));
-      if (f.explanation) fb.append(h('p', {}, h('b', {}, 'Explanation: '), f.explanation));
-      fb.append(h('div', { id: 'ai' })); stage.append(fb); renderAi(f.ai, f.disputed);
+      if (f.explanation) fb.append(h('p', {}, h('b', {}, 'Explanation: '), tr('explanation', f.explanation)));
+      fb.append(h('div', { id: 'ai' })); if (f.own_note) fb.append(h('p', {}, h('b', {}, 'My note: '), f.own_note));
+      stage.append(fb); renderAi(f.ai, f.disputed);
       stage.append(h('div', { class: 'row', id: 'actions' },
         n > 0 ? h('button', { class: 'btn ghost', id: 'prev', type: 'button', onclick: () => review(n - 1) }, '← Previous (P)') : null,
         h('button', { class: 'btn', id: 'next', type: 'button', onclick: reviewNext },
           n + 1 < d.count ? 'Next (Enter)' : 'Continue (Enter)')));
-      $('#next').focus();
+      $('#next').focus(); applyLang();
     } catch (e) { toast(e.message, true); } finally { busy = false; }
   }
   function reviewNext() {
@@ -157,11 +201,12 @@
     });
     const fb = $('#feedback'); fb.replaceChildren(verdict(r));
     if (r.key_source === 'chatgpt') fb.append(h('p', { class: 'src' }, 'The answer key comes from ChatGPT (your source had none).'));
-    if (r.explanation) fb.append(h('p', {}, h('b', {}, 'Explanation: '), r.explanation));
+    if (r.explanation) fb.append(h('p', {}, h('b', {}, 'Explanation: '), tr('explanation', r.explanation)));
     fb.append(h('div', { id: 'ai' }));
     renderAi(r.ai, r.disputed);
+    if (r.own_note) fb.append(h('p', {}, h('b', {}, 'My note: '), r.own_note));
     const act = $('#actions'); act.replaceChildren(h('button', { class: 'btn', id: 'next', type: 'button', onclick: next }, 'Next (Enter)'), prevBtn());
-    $('#next').focus();
+    $('#next').focus(); applyLang();
   }
 
   // The owner settles a disagreement right here: take ChatGPT's answer, keep the key, or pick the options themselves.
@@ -209,7 +254,11 @@
       settleControls(box, ai);
     }
     else if (ai.status === 'confirmed') box.append(h('p', { class: 'src' }, '✔ Confirmed by ChatGPT'));
-    if (ai.note) box.append(h('p', {}, h('b', {}, 'ChatGPT: '), ai.note));
+    if (ai.note) box.append(h('p', {}, h('b', {}, 'ChatGPT: '), tr('note', ai.note)));
+    const why = ai.why || {}, wrong = Object.entries(why.wrong || {});
+    if (wrong.length) box.append(h('div', { class: 'why' }, h('b', {}, 'Why the others are wrong'),
+      h('ul', { class: 'plain' }, wrong.map(([letter, text]) => h('li', {}, h('b', {}, letter + '. '), tr('wrong', text, { 'data-letter': letter }))))));
+    if (why.signal) box.append(h('p', {}, h('b', {}, 'Signal in the question: '), tr('signal', why.signal)));
     if (ai.link) box.append(h('p', { class: 'src' }, 'Suggested reference (verify before relying on it): ', h('a', { href: ai.link, target: '_blank', rel: 'noopener noreferrer nofollow' }, ai.link)));
   }
 
@@ -218,9 +267,9 @@
     try {
       const q = await api('POST', `/ui/questions/${qid}/verify`);
       if (cur && cur.id === qid) {
-        const ai = { status: q.verify_status, note: q.verify_note, link: q.verify_link, correct: q.ai_correct };
+        const ai = { status: q.verify_status, note: q.verify_note, link: q.verify_link, correct: q.ai_correct, why: q.why };
         if (lastFb) lastFb.ai = { ...lastFb.ai, ...ai };
-        renderAi(ai, q.verify_status === 'disputed');
+        renderAi(ai, q.verify_status === 'disputed'); translations.delete(`${qid}:true`); applyLang();
       }
     } catch (e) { const b = $('#ai'); if (b) b.textContent = 'ChatGPT check failed: ' + e.message; }
   }
@@ -237,9 +286,10 @@
       phase = 'self';
       const fb = $('#feedback'); fb.replaceChildren(
         h('div', { class: 'open-answer' }, r.answer || 'No reference answer available.'));
-      if (r.explanation) fb.append(h('p', {}, h('b', {}, 'Explanation: '), r.explanation));
+      if (r.explanation) fb.append(h('p', {}, h('b', {}, 'Explanation: '), tr('explanation', r.explanation)));
       fb.append(h('div', { id: 'ai' })); renderAi(r.ai, r.disputed);
       fb.append(h('p', {}, 'Was your answer right?'));
+      applyLang();
       $('#actions').replaceChildren(
         h('button', { class: 'btn', type: 'button', onclick: () => self(true) }, 'I was right (Y)'),
         h('button', { class: 'btn ghost', type: 'button', onclick: () => self(false) }, 'I was wrong (N)'));
@@ -256,13 +306,14 @@
   }
 
   async function showSummary() {
-    stopTimer(); $('#timer-row').classList.add('hidden');
+    stopTimer(); cur = null; $('#timer-row').classList.add('hidden'); $('#tools-row').classList.add('hidden');
     const s = await api('GET', `/ui/sessions/${sid}/summary`);
     s.timer_seconds = Math.max(s.timer_seconds, timer.seconds);
     setProgress(s.total, s.total); stage.classList.add('hidden');
     const box = $('#summary'); box.classList.remove('hidden'); box.replaceChildren(
-      h('h1', {}, 'Session complete'),
-      h('p', { class: 'score' }, s.accuracy === null ? '–' : s.accuracy + '%'),
+      h('h1', {}, s.mode === 'exam' ? 'Simulation complete' : 'Session complete'),
+      h('p', { class: 'score' }, s.mode === 'exam' ? s.score + '%' : (s.accuracy === null ? '–' : s.accuracy + '%')),
+      s.mode === 'exam' ? h('p', { class: 'verdict ' + (s.score >= s.pass_mark ? 'ok' : 'bad') }, (s.score >= s.pass_mark ? '✔ Passed' : '✘ Not passed') + ` (pass mark ${s.pass_mark}%)`) : null,
       h('p', { class: 'muted' }, `${s.correct} correct · ${s.wrong} wrong · ${s.skipped} skipped`),
       s.timer_seconds ? h('p', { class: 'muted' }, `Time: ${fmt(s.timer_seconds)}` + (s.answered ? ` · about ${Math.round(s.timer_seconds / s.answered)} s per question` : '')) : null);
     if (s.wrong_items.length) {
@@ -287,6 +338,8 @@
     const k = e.key.toLowerCase();
     if (k === '?') { keys.showModal(); return; }
     if (k === 't') { toggleTimer(); return; }
+    if (k === 'm') { toggleMark(); return; }
+    if (k === 'l' && $('[data-lang]')) { setLang(lang === 'nl' ? 'orig' : 'nl'); return; }
     if (phase === 'review') {
       if (e.key === 'Enter' || e.key === 'ArrowRight') { e.preventDefault(); reviewNext(); }
       else if ((k === 'p' || e.key === 'ArrowLeft') && cur.reviewIndex > 0) review(cur.reviewIndex - 1);

@@ -15,7 +15,7 @@ Python 3.12, FastAPI, SQLAlchemy, Jinja2, vanilla JS, SQLite (WAL) in `/app/data
   `/app/data/logs/app.log`
 - `app/routers/pages.py` HTML + login + PWA files; `app/routers/ui.py` cookie-only JSON endpoints (no public/token API)
 - `app/services/`: `extract.py` (PDF/docx/md text + pictures), `images.py` (picture validation, storage in SQLite), `parser.py` (heuristic question parser), `scraper.py` (SSRF-safe
-  fetch + HTML to text), `gpt.py` (OpenAI-compatible checks and AI-assisted import), `exams.py` (questions, sessions,
+  fetch + HTML to text), `gpt.py` (OpenAI-compatible checks and AI-assisted import), `study.py` (repetition levels, review rounds, simulations; all derived from attempts), `exams.py` (questions, sessions,
   progress, background bulk check), `imports.py` (background import jobs with status), `backup.py`, `library.py` (own study material: type checks, inline vs download), `store.py` (settings, encrypted API key), `updates.py`
 - `app/static/` css (5 themes via `[data-theme]`, AA contrast checked), js (no inline scripts: CSP `script-src 'self'`),
   bundled fonts. `unraid/` template + icon, `scripts/install-unraid.sh`, `docker/entrypoint.sh` (PUID/PGID drop)
