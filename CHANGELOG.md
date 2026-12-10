@@ -14,6 +14,7 @@ All notable changes to FlexTrainer. Format: [Keep a Changelog](https://keepachan
 - **Timer** in practice sessions: a stopwatch you start and pause with the button or `T`. The time is saved with the session, so it continues when you resume, and the summary shows the total and the average per question. It stops by itself when the session is complete.
 
 ### Changed
+- Models that only accept their default temperature (such as `gpt-5.5`) now work: the setting is left out when the model rejects it.
 - *Mastered* now means answered correctly **three times in a row** (before: correct the last time), so the percentage starts lower after this update.
 - Imports (upload, scrape, paste) now run in the background, one at a time. You can leave the page.
 

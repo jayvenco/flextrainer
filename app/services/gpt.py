@@ -59,6 +59,28 @@ class GptError(Exception):
     pass
 
 
+_NO_TEMPERATURE: set[str] = set()  # models that only accept their default temperature (e.g. GPT-5 family)
+
+
+def _rejects_temperature(resp: httpx.Response) -> bool:
+    if resp.status_code != 400:
+        return False
+    try:
+        error = resp.json()["error"]
+        return error.get("param") == "temperature" or "temperature" in str(error.get("message", "")).lower()
+    except (KeyError, ValueError, TypeError, AttributeError):
+        return False
+
+
+def _post(cfg: dict, body: dict, timeout: float) -> httpx.Response:
+    return httpx.post(
+        cfg["base_url"] + "/chat/completions",
+        json=body,
+        timeout=timeout,
+        headers={"Authorization": "Bearer " + cfg["key"]},
+    )
+
+
 def _chat(cfg: dict, system: str, user: str | list, timeout: float = 90) -> dict:
     if not cfg.get("key"):
         raise GptError("No ChatGPT API key is configured (Settings -> ChatGPT).")
@@ -66,15 +88,15 @@ def _chat(cfg: dict, system: str, user: str | list, timeout: float = 90) -> dict
         "model": cfg["model"],
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         "response_format": {"type": "json_object"},
-        "temperature": 0,
     }
+    if cfg["model"] not in _NO_TEMPERATURE:
+        body["temperature"] = 0  # as repeatable as the model allows
     try:
-        resp = httpx.post(
-            cfg["base_url"] + "/chat/completions",
-            json=body,
-            timeout=timeout,
-            headers={"Authorization": "Bearer " + cfg["key"]},
-        )
+        resp = _post(cfg, body, timeout)
+        if "temperature" in body and _rejects_temperature(resp):
+            _NO_TEMPERATURE.add(cfg["model"])
+            del body["temperature"]
+            resp = _post(cfg, body, timeout)
     except httpx.HTTPError as exc:
         raise GptError(f"Could not reach the ChatGPT API ({exc.__class__.__name__}).") from exc
     if resp.status_code == 401:

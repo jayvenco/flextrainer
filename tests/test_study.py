@@ -127,3 +127,23 @@ def test_chatgpt_extras(auth, monkeypatch):
     assert c.post(f"/ui/notes/{note_id}/done", json={"done": True}).json()["done"] is True
     assert c.post(f"/ui/notes/{note_id}/add-questions").json() == {"added": 1, "duplicates": 0}
     assert any(j["kind"] == "notes" and j["status"] == "done" for j in c.get("/ui/imports").json()["jobs"])
+
+
+def test_model_without_temperature_support(monkeypatch):
+    import httpx
+
+    sent = []
+
+    def fake_post(url, json, timeout, headers):
+        sent.append(dict(json))
+        if "temperature" in json:
+            error = {"error": {"param": "temperature", "message": "Unsupported value"}}
+            return httpx.Response(400, json=error)
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"ok": true}'}}]})
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    monkeypatch.setattr(gpt, "_NO_TEMPERATURE", set())
+    cfg = {"key": "sk-test", "model": "gpt-5.5", "base_url": "http://api.test/v1"}
+    assert gpt.test_connection(cfg) == "gpt-5.5"
+    assert gpt.test_connection(cfg) == "gpt-5.5"
+    assert ["temperature" in b for b in sent] == [True, False, False]  # remembered after the first refusal
