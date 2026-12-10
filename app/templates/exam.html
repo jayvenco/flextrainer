@@ -1,37 +1,152 @@
 {% extends "base.html" %}
 {% block title %}{{ exam.title }} · {{ app_name }}{% endblock %}
 {% block body %}
-<p class="small"><a href="{{ base }}/">&larr; All exams</a></p>
-<div class="hero row between">
-  <div><h1>{{ exam.title }}</h1>{% if exam.description %}<p class="muted">{{ exam.description }}</p>{% endif %}</div>
-  <div class="row"><button class="btn ghost sm" id="rename-exam" type="button">Rename</button><button class="btn ghost sm" id="dup-exam" type="button">Duplicate</button><button class="btn ghost sm" id="reset-exam" type="button">Reset progress</button><button class="btn danger sm" id="delete-exam" type="button">Delete</button></div>
+<div class="ws-head row between">
+  <div class="row"><a class="small" href="{{ base }}/">&larr; My goals</a><span class="chip">{{ exam.title }}</span>{% if exam.passed %}<span class="pill ok">Passed 🎓</span>{% endif %}</div>
+  <a class="btn ghost sm" href="{{ base }}/exams/{{ exam.id }}/cheatsheet">📌 Cheat sheet <span class="count">{{ stats.bookmarked }}</span></a>
 </div>
+{% if exam.description %}<p class="muted">{{ exam.description }}</p>{% endif %}
 <div id="exam-root" data-exam="{{ exam.id }}" data-gpt="{{ 1 if gpt else 0 }}" data-title="{{ exam.title }}" data-desc="{{ exam.description }}" data-running="{{ 1 if job.running else 0 }}"></div>
+<div id="study-card" data-exam="{{ exam.id }}"></div>
 
-<section class="grid stats">
-  <div class="card stat"><b>{{ stats.total }}</b><span>questions</span></div>
-  <div class="card stat"><b>{{ stats.mastered }}</b><span>mastered</span></div>
-  <div class="card stat"><b>{{ stats.wrong }}</b><span>to review</span></div>
-  <div class="card stat"><b>{{ stats.accuracy if stats.accuracy is not none else '–' }}{% if stats.accuracy is not none %}%{% endif %}</b><span>accuracy</span></div>
+<div class="ws">
+<nav class="ws-side" aria-label="Exam sections">
+  <button type="button" class="ws-tab" data-tab="read">📖 Read</button>
+  <button type="button" class="ws-tab" data-tab="questions">🗂 Question bank <span class="count">{{ stats.total }}</span></button>
+  <button type="button" class="ws-tab" data-tab="review">🔁 Review</button>
+  <button type="button" class="ws-tab" data-tab="sim">⏱ Exam</button>
+  <button type="button" class="ws-tab" data-tab="progress">📈 Progress</button>
+  <button type="button" class="ws-tab" data-tab="manage">⚙ Manage</button>
+</nav>
+<div class="ws-main">
+{% if stats.session %}<div class="alert ok row between"><span>You have an unfinished session: {{ stats.session.answered }} of {{ stats.session.total }} answered.</span>
+  <a class="btn sm" href="{{ base }}/practice/{{ stats.session.id }}">Resume</a></div>{% endif %}
+<div id="import-list" class="card" data-exam="{{ exam.id }}" data-limit="1" aria-live="polite"></div>
+
+<div class="ws-panel" data-panel="read">
+<section class="card">
+  <h2>Study notes</h2>
+  <p class="muted small">ChatGPT writes chapters with a decision rule, theory and self-check questions from your material (or from the questions when there is none). Verify before relying on them.</p>
+  <button class="btn" type="button" id="make-notes" data-replace="{{ 1 if notes else 0 }}" {{ '' if gpt else 'disabled' }}>{{ 'Rewrite notes' if notes else 'Write study notes' }}</button>
+  {% if not gpt %}<p class="small"><a href="{{ base }}/settings">Add your ChatGPT API key in Settings.</a></p>{% endif %}
 </section>
-
-{% include "_study.html" %}
+{% if notes %}
+<nav class="card" aria-label="Notes index"><b>{{ notes|selectattr('done')|list|length }} of {{ notes|length }} done</b>
+  <ul class="plain">{% for n in notes %}<li><a href="#note-{{ n.id }}">{{ '✔ ' if n.done }}{{ n.title }}</a></li>{% endfor %}</ul></nav>
+{% for n in notes %}{% set b = n.body %}
+<article class="card note" id="note-{{ n.id }}">
+  <h2>{{ n.title }}</h2>
+  {% if b.rule %}<p class="rule"><b>Decision rule:</b> {{ b.rule }}</p>{% endif %}
+  {% for p in b.theory %}<p>{{ p }}</p>{% endfor %}
+  {% if b.table and b.table.headers and b.table.rows %}<div class="tablewrap"><table><thead><tr>{% for c in b.table.headers %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for r in b.table.rows %}<tr>{% for c in r %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% endif %}
+  {% if b.mnemonic %}<p><b>Memory aid:</b> {{ b.mnemonic }}</p>{% endif %}
+  {% if b.pitfalls %}<h3>Common mistakes</h3><ul>{% for p in b.pitfalls %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}
+  {% if b.questions %}<h3>Check yourself</h3>
+    {% for q in b.questions %}<div class="selfq"><p><b>{{ q.text }}</b></p><ol class="opts" type="A">{% for o in q.options %}<li>{{ o }}</li>{% endfor %}</ol>
+      <details><summary>Show answer</summary><p>{% for i in q.correct %}{{ 'ABCDEFGH'[i] }}. {{ q.options[i] }} {% endfor %}{% if q.explanation %}— {{ q.explanation }}{% endif %}</p></details></div>{% endfor %}
+    <p><button class="btn ghost sm" type="button" data-add-questions="{{ n.id }}">Add these questions to the exam</button></p>
+  {% endif %}
+  <label class="check"><input type="checkbox" data-done="{{ n.id }}" {{ 'checked' if n.done }}> I have worked through this note</label>
+</article>
+{% endfor %}
+{% endif %}
 
 <section class="card">
-  <h2>Practice</h2>
-  {% if stats.total %}
-  {% if stats.session %}<div class="alert ok row between"><span>You have an unfinished session: {{ stats.session.answered }} of {{ stats.session.total }} answered.</span>
-    <a class="btn sm" href="{{ base }}/practice/{{ stats.session.id }}">Resume</a></div>{% endif %}
-  <form id="start-form" class="row">
-    <label class="sr" for="mode">Mode</label>
-    <select id="mode"><option value="smart">Smart mix (new, then wrong)</option><option value="unseen">Unseen only</option><option value="wrong">Wrong answers only</option><option value="all">All questions</option><option value="bookmarked">Bookmarked only</option><option value="disputed">Disputed only</option></select>
-    <label class="sr" for="count">Number of questions</label>
-    <select id="count"><option value="10">10 questions</option><option value="20" selected>20 questions</option><option value="50">50 questions</option><option value="">All</option></select>
-    <button class="btn" type="submit">Start new session</button>
+  <div class="row between"><h2>Study material</h2><a class="small" href="{{ base }}/library">open library</a></div>
+  <p class="muted small">Your own notes and reading for this exam. PDF files and pictures open in the browser. <b>Summarise</b> and <b>Make questions</b> let ChatGPT turn a file into study material.</p>
+  {% set show_exam = false %}{% include "_materials.html" %}
+  <form id="material-form" data-exam="{{ exam.id }}">
+    <label class="f" for="mat-files">Add files (PDF, Word, Markdown, text or pictures; at most 50 MB each)</label>
+    <input id="mat-files" type="file" multiple accept=".pdf,.docx,.md,.markdown,.txt,.png,.jpg,.jpeg,.gif,.webp">
+    <p><button class="btn" type="submit">Upload material</button></p>
   </form>
-  {% else %}<p class="muted">Add questions below to start practising.</p>{% endif %}
 </section>
 
+<section class="card">
+  <h2>Add Microsoft Learn training</h2>
+  <p class="muted small">Paste the address of a self-paced module or learning path. The text is saved under Study material for your own use.</p>
+  <form id="learn-form">
+    <label class="f" for="learn-url">Module or learning path address</label>
+    <input id="learn-url" type="url" required maxlength="500" placeholder="https://learn.microsoft.com/en-us/training/modules/...">
+    <label class="check"><input type="checkbox" id="learn-summary" {{ 'checked' if gpt else 'disabled' }}> Write a summary of each module (ChatGPT)</label>
+    <label class="check"><input type="checkbox" id="learn-questions" {{ '' if gpt else 'disabled' }}> Make practice questions from it (ChatGPT)</label>
+    <p><button class="btn" type="submit">Add from Microsoft Learn</button></p>
+  </form>
+</section>
+</div>
+
+<div class="ws-panel" data-panel="questions">
+<section class="card">
+  <h2>Question bank</h2>
+  {% if stats.total %}
+  <form id="start-form">
+    <fieldset class="chips"><legend>Selection</legend>
+      {% for value, label in [('all','All'),('unseen','Not seen'),('wrong','Last wrong'),('disputed','Disputed'),('bookmarked','Bookmarked'),('smart','Smart mix')] %}
+      <label><input type="radio" name="mode" value="{{ value }}" {{ 'checked' if value == 'all' }}><span>{{ label }}{% if value in counts %} <b>{{ counts[value] }}</b>{% endif %}</span></label>{% endfor %}
+    </fieldset>
+    <fieldset class="chips"><legend>Order</legend>
+      <label><input type="radio" name="order" value="number" checked><span>By number</span></label>
+      <label><input type="radio" name="order" value="random"><span>Random</span></label>
+    </fieldset>
+    <fieldset class="chips"><legend>How many</legend>
+      {% for value, label in [('10','10'),('20','20'),('50','50'),('','All')] %}<label><input type="radio" name="count" value="{{ value }}" {{ 'checked' if value == '' }}><span>{{ label }}</span></label>{% endfor %}
+    </fieldset>
+    <button class="btn big" type="submit">Start practising</button>
+  </form>
+  <h3>All questions: click a number to start there</h3>
+  <div class="qgrid">{% for g in grid %}<button type="button" class="qcell {{ g.state }}{{ ' marked' if g.bookmarked }}" data-from="{{ g.id }}" aria-label="Question {{ loop.index }}, {{ {'ok':'last answer right','bad':'last answer wrong','new':'not answered'}[g.state] }}">{{ loop.index }}</button>{% endfor %}</div>
+  <p class="small muted">Green: last answer right. Red: wrong. Underlined: bookmarked.</p>
+  {% else %}<p class="muted">No questions yet. Add them under <b>Manage</b>, or make them from study material under <b>Read</b>.</p>{% endif %}
+</section>
+</div>
+
+<div class="ws-panel" data-panel="review">
+<section class="card">
+  <h2>Review round of {{ review_size }}</h2>
+  <p class="muted">New questions, ones you got wrong and ones that are due again.</p>
+  <div class="grid stats">
+    <div class="stat"><b>{{ due.new }}</b><span>new</span></div>
+    <div class="stat"><b>{{ due.wrong }}</b><span>got wrong</span></div>
+    <div class="stat"><b>{{ due.due }}</b><span>to refresh</span></div>
+  </div>
+  <button class="btn big" type="button" data-start="review" {{ '' if stats.total else 'disabled' }}>Start round</button>
+  <p class="small muted">{{ stats.mastered }} of {{ stats.total }} questions are mastered (correct {{ mastered_streak }} times in a row).</p>
+</section>
+</div>
+
+<div class="ws-panel" data-panel="sim">
+<section class="card">
+  <h2>Exam simulation</h2>
+  <p class="muted">Random questions against the clock with feedback after each answer. Pass mark {{ pass_mark }}%; skipped counts as wrong. Only finished simulations are kept.</p>
+  <fieldset class="chips"><legend>Length</legend>
+    {% for value, label in [('20','20 questions'),('45','45 questions'),('60','60 questions'),('','All')] %}<label><input type="radio" name="sim-count" value="{{ value }}" {{ 'checked' if value == '20' }}><span>{{ label }}</span></label>{% endfor %}
+  </fieldset>
+  <button class="btn big" type="button" data-start="exam" {{ '' if stats.total else 'disabled' }}>Start simulation</button>
+</section>
+{% if stats.simulations %}<section class="card"><h2>History (best {{ stats.best_simulation }}%)</h2>
+  <ul class="plain">{% for s in stats.simulations %}<li class="row between"><span>{{ s.date }} · {{ s.questions }} questions{% if s.seconds %} · {{ s.seconds // 60 }}m {{ s.seconds % 60 }}s{% endif %}</span>
+    <span class="pill {{ 'ok' if s.passed else 'bad' }}">{{ s.score }}% {{ 'passed' if s.passed else 'failed' }}</span></li>{% endfor %}</ul></section>{% endif %}
+</div>
+
+<div class="ws-panel" data-panel="progress">
+<section class="card">
+  <h2>Progress</h2>
+  <div class="bar" role="img" aria-label="{{ stats.mastery }}% mastered"><i style="width:{{ stats.mastery }}%"></i></div>
+  <div class="grid stats">
+    <div class="stat"><b>{{ stats.mastery }}%</b><span>mastered</span></div>
+    <div class="stat"><b>{{ stats.attempted }}/{{ stats.total }}</b><span>questions seen</span></div>
+    <div class="stat"><b>{{ stats.wrong }}</b><span>last wrong</span></div>
+    <div class="stat"><b>{{ stats.accuracy if stats.accuracy is not none else '–' }}{% if stats.accuracy is not none %}%{% endif %}</b><span>accuracy</span></div>
+  </div>
+  <p><button class="btn ghost" id="reset-exam" type="button">Reset progress</button></p>
+</section>
+</div>
+
+<div class="ws-panel" data-panel="manage">
+<section class="card"><h2>Exam</h2>
+  <div class="row"><button class="btn ghost sm" id="rename-exam" type="button">Rename</button><button class="btn ghost sm" id="dup-exam" type="button">Duplicate</button><button class="btn danger sm" id="delete-exam" type="button">Delete</button></div>
+</section>
 <section class="card">
   <h2>Add questions</h2>
   <div class="grid two">
@@ -61,24 +176,11 @@
       <p><button class="btn" type="submit">Import</button></p>
     </form>
   </details>
-  <h3>Import status <a class="small" href="{{ base }}/imports">all imports</a></h3>
-  <div id="import-list" data-exam="{{ exam.id }}" data-limit="5" aria-live="polite"></div>
   {% if sources %}<h3>Sources</h3><ul class="plain">
     {% for s in sources %}<li class="row between"><span>{{ '🔗' if s.kind == 'url' else '📄' }} {{ s.name }} <span class="muted small">{{ s.added_at.strftime('%Y-%m-%d') }}</span></span>
       <span class="row"><button class="btn ghost sm" data-ren-source="{{ s.id }}" data-name="{{ s.name }}" type="button">Rename</button>
       <button class="btn ghost sm" data-del-source="{{ s.id }}" data-keep="1" type="button">Remove source only</button>
       <button class="btn ghost sm" data-del-source="{{ s.id }}" type="button">Remove with its questions</button></span></li>{% endfor %}</ul>{% endif %}
-</section>
-
-<section class="card">
-  <div class="row between"><h2>Study material</h2><a class="small" href="{{ base }}/library">open library</a></div>
-  <p class="muted small">Your own notes and reading for this exam. PDF files and pictures open in the browser. These are not turned into questions.</p>
-  {% set show_exam = false %}{% include "_materials.html" %}
-  <form id="material-form" data-exam="{{ exam.id }}">
-    <label class="f" for="mat-files">Add files (PDF, Word, Markdown, text or pictures; at most 50 MB each)</label>
-    <input id="mat-files" type="file" multiple accept=".pdf,.docx,.md,.markdown,.txt,.png,.jpg,.jpeg,.gif,.webp">
-    <p><button class="btn" type="submit">Upload material</button></p>
-  </form>
 </section>
 
 <section class="card">
@@ -124,6 +226,9 @@
   </div>
 </section>
 
+</div>
+</div>
+</div>
 <dialog id="q-dialog"><form method="dialog" id="q-form" class="dlg">
   <h2 id="q-title">Edit question</h2>
   <label class="f" for="q-text">Question</label><textarea id="q-text" rows="3" required maxlength="5000"></textarea>
@@ -148,4 +253,4 @@
   <div class="row end"><button class="btn ghost" type="button" id="exam-cancel">Cancel</button><button class="btn" type="submit">Save</button></div>
 </form></dialog>
 {% endblock %}
-{% block scripts %}<script src="{{ base }}/static/js/imports.js"></script><script src="{{ base }}/static/js/exam.js"></script><script src="{{ base }}/static/js/library.js"></script><script src="{{ base }}/static/js/study.js"></script>{% endblock %}
+{% block scripts %}<script src="{{ base }}/static/js/imports.js"></script><script src="{{ base }}/static/js/exam.js"></script><script src="{{ base }}/static/js/library.js"></script><script src="{{ base }}/static/js/study.js"></script><script src="{{ base }}/static/js/workspace.js"></script>{% endblock %}

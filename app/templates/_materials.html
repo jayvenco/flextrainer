@@ -5,7 +5,8 @@
     <span>{{ '📕' if m.mime == 'application/pdf' else ('🖼' if m.mime.startswith('image/') else '📝') }}&nbsp;
       <a href="{{ base }}{{ '/ui/materials/%d/file'|format(m.id) if m.direct else '/library/%d'|format(m.id) }}" target="_blank" rel="noopener">{{ m.title }}</a>
       <span class="muted small">{{ m.size }} · {{ m.added }}{% if show_exam %} · {{ m.exam_title or 'General' }}{% endif %}</span></span>
-    <span class="row"><a class="btn ghost sm" href="{{ base }}/ui/materials/{{ m.id }}/file?download=true">Download</a>
+    <span class="row">{% if m.can_make %}<button class="btn sm" type="button" data-make="summary" data-mat="{{ m.id }}">Summarise</button>
+      <button class="btn ghost sm" type="button" data-make="questions" data-mat="{{ m.id }}">Make questions</button>{% endif %}<a class="btn ghost sm" href="{{ base }}/ui/materials/{{ m.id }}/file?download=true">Download</a>
       <button class="btn ghost sm" type="button" data-ren-mat="{{ m.id }}" data-title="{{ m.title }}">Rename</button>
       <button class="btn danger sm" type="button" data-del-mat="{{ m.id }}" data-title="{{ m.title }}">Delete</button></span>
   </li>

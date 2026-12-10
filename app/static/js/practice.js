@@ -110,16 +110,18 @@
       stage.append(list);
       stage.append(h('div', { class: 'row', id: 'actions' },
         h('button', { class: 'btn', id: 'submit', type: 'button', disabled: true, onclick: submit }, 'Submit'),
-        h('button', { class: 'btn ghost', type: 'button', onclick: skip }, 'Skip'), prevBtn()));
+        h('button', { class: 'btn ghost', type: 'button', onclick: skip }, 'Skip'), stopBtn(), prevBtn()));
     } else {
       stage.append(h('div', { class: 'row', id: 'actions' },
         h('button', { class: 'btn', id: 'reveal', type: 'button', onclick: reveal }, 'Reveal answer (R)'),
-        h('button', { class: 'btn ghost', type: 'button', onclick: skip }, 'Skip'), prevBtn()));
+        h('button', { class: 'btn ghost', type: 'button', onclick: skip }, 'Skip'), stopBtn(), prevBtn()));
     }
     stage.append(h('div', { id: 'feedback', class: 'feedback', 'aria-live': 'polite' }));
     const first = stage.querySelector('.opt, #reveal'); if (first) first.focus({ preventScroll: true });
     applyLang();
   }
+
+  const stopBtn = () => h('a', { class: 'btn ghost', href: ft.BASE + '/exams/' + examId, title: 'Leave the session; you can resume it later' }, 'Stop');
 
   // Previous question: a read-only look at what was already answered (progress is not changed).
   // While the feedback of the just-answered question is showing, that one is the last history item.

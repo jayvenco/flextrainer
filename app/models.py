@@ -35,6 +35,7 @@ class Exam(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text, default="")
+    passed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # the real exam
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=now)
     questions: Mapped[list["Question"]] = relationship(
         back_populates="exam", cascade="all, delete-orphan", order_by="Question.position, Question.id"

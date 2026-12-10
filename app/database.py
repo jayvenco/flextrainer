@@ -43,6 +43,9 @@ def migrate() -> None:
         ):
             if qcols and name not in qcols:
                 conn.execute(text(f"ALTER TABLE questions ADD COLUMN {name} {ddl}"))
+        ecols = {r[1] for r in conn.execute(text("PRAGMA table_info(exams)"))}
+        if ecols and "passed" not in ecols:
+            conn.execute(text("ALTER TABLE exams ADD COLUMN passed BOOLEAN NOT NULL DEFAULT 0"))
         scols = {r[1] for r in conn.execute(text("PRAGMA table_info(practice_sessions)"))}
         if scols and "timer_seconds" not in scols:
             conn.execute(text("ALTER TABLE practice_sessions ADD COLUMN timer_seconds INTEGER NOT NULL DEFAULT 0"))

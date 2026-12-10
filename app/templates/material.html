@@ -4,5 +4,5 @@
 <p class="small"><a href="{{ base }}/library">&larr; Library</a></p>
 <div class="hero row between"><h1>{{ material.title }}</h1>
   <a class="btn ghost" href="{{ base }}/ui/materials/{{ material.id }}/file?download=true">Download original</a></div>
-<section class="card"><pre class="doc">{{ preview }}</pre></section>
+<section class="card note">{% if html %}{{ html|safe }}{% else %}<pre class="doc">{{ preview }}</pre>{% endif %}</section>
 {% endblock %}

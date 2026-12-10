@@ -25,9 +25,9 @@
       parts.push(bar, h('p', { class: 'small muted' }, `${j.stage}${known ? ` (${j.step} of ${j.steps})` : ''}` + (j.status === 'running' ? ` · ${duration(j.seconds)}` : '')));
     } else {
       const bits = [];
-      if (j.status === 'done' && j.kind === 'notes') {
-        bits.push(`${j.added} study note(s) written`, `took ${duration(j.seconds)}`);
-        parts.push(h('p', {}, h('a', { href: `${ft.BASE}/exams/${j.exam_id}/notes` }, 'Read the notes')));
+      const made = { notes: 'study note(s) written', summary: 'summary written', questions: 'question(s) written', learn: 'module(s) saved' }[j.kind];
+      if (j.status === 'done' && made) {
+        bits.push(`${j.added} ${made}`, `took ${duration(j.seconds)}`);
       } else if (j.status === 'done') {
         bits.push(`${j.added} question(s) added`);
         if (j.images) bits.push(`${j.images} picture(s)`);
@@ -49,15 +49,14 @@
       jobs.forEach((j) => {
         if (j.status === 'queued' || j.status === 'running') { running = true; wasActive.add(j.id); }
         else if (wasActive.delete(j.id)) {
-          if (j.kind === 'notes') { if (document.getElementById('make-notes') && j.status === 'done') location.reload(); }
-          else if (j.added) newQuestions = true;
+          if (j.added) newQuestions = true;
         }
       });
       box.replaceChildren();
       if (!jobs.length) box.append(h('p', { class: 'muted small' }, 'No imports yet.'));
       else box.append(h('ul', { class: 'plain jobs' }, jobs.map(row)));
       if (examId && newQuestions && !running) {
-        box.append(h('p', {}, h('button', { class: 'btn', type: 'button', onclick: () => location.reload() }, 'Show the new questions')));
+        box.append(h('p', {}, h('button', { class: 'btn', type: 'button', onclick: () => location.reload() }, 'Show the new content')));
       }
       ft.watchImports();
       if (running) timer = setTimeout(refresh, 1500);

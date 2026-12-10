@@ -24,6 +24,10 @@
       location.href = ft.BASE + '/practice/' + r.id;
     } catch (err) { toast(err.message, true); }
   }));
+  document.querySelectorAll('[data-passed]').forEach((b) => b.addEventListener('click', async () => {
+    try { await api('POST', `/ui/exams/${b.dataset.passed}/passed`, { passed: b.getAttribute('aria-pressed') !== 'true' }); location.reload(); }
+    catch (err) { toast(err.message, true); }
+  }));
   const act = (attr, fn) => document.querySelectorAll(`[${attr}]`).forEach((b) => b.addEventListener('click', async () => {
     try { await fn(b); } catch (err) { toast(err.message, true); }
   }));

@@ -9,8 +9,9 @@
   on('#start-form', 'submit', async (e) => {
     e.preventDefault();
     try {
-      const count = $('#count').value;
-      const r = await api('POST', `/ui/exams/${id}/sessions`, { mode: $('#mode').value, count: count ? Number(count) : null, shuffle: true });
+      const pick = (name) => document.querySelector(`input[name=${name}]:checked`).value;
+      const count = pick('count');
+      const r = await api('POST', `/ui/exams/${id}/sessions`, { mode: pick('mode'), count: count ? Number(count) : null, shuffle: pick('order') === 'random' });
       location.href = ft.BASE + '/practice/' + r.id;
     } catch (err) { toast(err.message, true); }
   });

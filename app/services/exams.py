@@ -234,6 +234,7 @@ def exam_stats(db: Session, exam: Exam) -> dict:
     return {
         "id": exam.id,
         "title": exam.title,
+        "passed": exam.passed,
         "description": exam.description,
         "total": total,
         "attempted": len(latest),

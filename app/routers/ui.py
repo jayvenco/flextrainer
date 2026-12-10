@@ -18,7 +18,7 @@ from ..config import FONT_SIZES, FONTS, THEMES
 from ..database import get_db
 from ..deps import throttled, ui_user
 from ..models import Attempt, Exam, Image, ImportJob, Material, PracticeSession, Question, Source, StudyNote, User, now
-from ..services import backup, exams, extract, gpt, images, imports, library, parser, scraper, store, study
+from ..services import backup, exams, extract, gpt, images, imports, library, mslearn, parser, scraper, store, study
 
 log = logging.getLogger("flextrainer.ui")
 router = APIRouter(prefix="/ui", include_in_schema=False)
@@ -796,6 +796,64 @@ def note_questions(note_id: int, user: User = Depends(ui_user), db: Session = De
         raise HTTPException(404, "Study note not found")
     added, dupes = exams.add_questions(db, _exam(db, n.exam_id), n.body.get("questions") or [], None)
     return {"added": added, "duplicates": dupes}
+
+
+# ---------- ChatGPT study material and Microsoft Learn ----------
+
+
+def _need_key(db: Session) -> None:
+    if not store.openai_config(db)["configured"]:
+        raise HTTPException(409, "Add your ChatGPT API key in Settings first.")
+
+
+class MakeIn(BaseModel):
+    what: str = Field(pattern="^(summary|questions)$")
+
+
+@router.post("/materials/{material_id}/make")
+def make_from_material(material_id: int, body: MakeIn, user: User = Depends(throttled), db: Session = Depends(get_db)):
+    m = _material(db, material_id)
+    _need_key(db)
+    if m.mime.startswith("image/"):
+        raise HTTPException(422, "Pictures have no text to work with.")
+    if m.exam_id is None:
+        raise HTTPException(409, "Upload this under an exam first: results are saved with an exam.")
+    label = "Summary" if body.what == "summary" else "Questions"
+    job = imports.create_job(db, _exam(db, m.exam_id), body.what, f"{label} · {m.title}")
+    submit = imports.submit_summary if body.what == "summary" else imports.submit_questions
+    submit(job.id, m.id)
+    return {"id": job.id}
+
+
+class LearnIn(BaseModel):
+    url: str = Field(min_length=10, max_length=500)
+    summarise: bool = False
+    questions: bool = False
+
+
+@router.post("/exams/{exam_id}/learn")
+def add_from_learn(exam_id: int, body: LearnIn, user: User = Depends(throttled), db: Session = Depends(get_db)):
+    exam = _exam(db, exam_id)
+    try:
+        _, slug, url = mslearn.parse_url(body.url)
+    except scraper.ScrapeError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if body.summarise or body.questions:
+        _need_key(db)
+    job = imports.create_job(db, exam, "learn", f"Microsoft Learn · {slug.replace('-', ' ')}")
+    imports.submit_learn(job.id, url, body.summarise, body.questions)
+    return {"id": job.id}
+
+
+class PassedIn(BaseModel):
+    passed: bool
+
+
+@router.post("/exams/{exam_id}/passed")
+def mark_passed(exam_id: int, body: PassedIn, user: User = Depends(ui_user), db: Session = Depends(get_db)):
+    _exam(db, exam_id).passed = body.passed
+    db.commit()
+    return {"passed": body.passed}
 
 
 # ---------- library: notes and study material ----------

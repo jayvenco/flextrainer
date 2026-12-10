@@ -1,46 +1,36 @@
 {% extends "base.html" %}
 {% block title %}Exams · {{ app_name }}{% endblock %}
 {% block body %}
-<div class="hero row between">
-  <div><h1>Your exams</h1><p class="muted">Pick an exam to continue practising, or add one from your own material.</p></div>
-  <button class="btn" id="new-exam" type="button">+ New exam</button>
+<div class="greet">
+  <h1>Hi {{ user.username }}, ready for a <em>round</em>?</h1>
+  <p class="bubble">{% if not cards %}Make your first goal and we get started.{% elif cards|selectattr('wrong')|list %}A few answers are waiting for a second try.{% elif cards|selectattr('session')|list %}You were halfway. Pick up where you stopped.{% else %}Six questions is a good start for today.{% endif %}</p>
 </div>
-{% if not cards %}
-<div class="card empty"><h2>No exams yet</h2>
-  <p class="muted">Create an exam, then upload PDF, Word or Markdown files (or scrape a web page) to turn them into practice questions.</p>
-  <p><button class="btn" id="new-exam-2" type="button">Create your first exam</button></p></div>
-{% endif %}
-<div class="grid cards">
-  {% for c in cards %}
-  <article class="card exam-card">
-    <h2><a href="{{ base }}/exams/{{ c.id }}">{{ c.title }}</a></h2>
-    {% if c.description %}<p class="muted small">{{ c.description }}</p>{% endif %}
-    {% if c.total %}
-    <div class="bar" role="img" aria-label="{{ c.mastered }} of {{ c.total }} questions mastered"><i style="width:{{ c.mastery }}%"></i></div>
-    <p class="small muted">{{ c.mastery }}% mastered ({{ c.mastered }} / {{ c.total }}) · {{ c.attempted }} tried
-      {% if c.accuracy is not none %}· {{ c.accuracy }}% correct{% endif %}</p>
-    <p class="small">
-      {% if c.wrong %}<span class="pill bad">{{ c.wrong }} to review</span>{% endif %}
-      {% if c.disputed %}<span class="pill warn">{{ c.disputed }} disputed</span>{% endif %}
-      {% if c.best_simulation is not none %}<span class="pill {{ 'ok' if c.best_simulation >= 70 else 'warn' }}">best simulation {{ c.best_simulation }}%</span>{% endif %}
-      {% if c.bookmarked %}<a class="pill" href="{{ base }}/exams/{{ c.id }}/cheatsheet">🔖 {{ c.bookmarked }}</a>{% endif %}
-      {% if c.verified == c.total %}<span class="pill ok">all checked</span>{% endif %}
-    </p>
-    {% else %}<p class="small muted">No questions yet.</p>{% endif %}
-    <div class="row">
-      {% if c.session %}<a class="btn" href="{{ base }}/practice/{{ c.session.id }}">Resume {{ c.session.answered }}/{{ c.session.total }}</a>
-      {% elif c.total %}<button class="btn" data-quick-start="{{ c.id }}" type="button">Practice</button>{% endif %}
-      {% if c.total and not c.session %}<button class="btn ghost" data-review="{{ c.id }}" type="button">Review round</button>{% endif %}
-      <a class="btn ghost" href="{{ base }}/exams/{{ c.id }}">Open</a>
-    </div>
-    <div class="row card-actions">
-      <button class="btn ghost sm" data-home-dup="{{ c.id }}" type="button">Duplicate</button>
-      <button class="btn ghost sm" data-home-reset="{{ c.id }}" type="button">Reset progress</button>
-      <button class="btn danger sm" data-home-del="{{ c.id }}" data-title="{{ c.title }}" type="button">Delete</button>
-    </div>
-  </article>
-  {% endfor %}
-</div>
+{% for c in cards %}
+<article class="card goal{{ ' done' if c.passed }}">
+  <h2><a href="{{ base }}/exams/{{ c.id }}">{{ c.title }}</a></h2>
+  {% if c.description %}<p class="muted">{{ c.description }}</p>{% endif %}
+  <div class="row">
+    {% if c.session %}<a class="btn" href="{{ base }}/practice/{{ c.session.id }}">Resume {{ c.session.answered }}/{{ c.session.total }}</a>{% endif %}
+    <a class="btn{{ ' ghost' if c.session }}" href="{{ base }}/exams/{{ c.id }}">Train!</a>
+    {% if c.total and not c.session %}<button class="btn ghost" data-review="{{ c.id }}" type="button">Review round</button>{% endif %}
+    <button class="btn passed{{ ' on' if c.passed }}" type="button" data-passed="{{ c.id }}" aria-pressed="{{ 'true' if c.passed else 'false' }}">{{ 'Passed! 🎓' if c.passed else 'Mark as passed 🎓' }}</button>
+  </div>
+  <div class="bar" role="img" aria-label="{{ c.mastered }} of {{ c.total }} questions mastered"><i style="width:{{ c.mastery }}%"></i></div>
+  <dl class="figures">
+    <div><dt>mastered</dt><dd>{{ c.mastery }}%</dd></div>
+    <div><dt>questions seen</dt><dd>{{ c.attempted }}/{{ c.total }}</dd></div>
+    <div><dt>best simulation</dt><dd>{{ c.best_simulation ~ '%' if c.best_simulation is not none else '–' }}</dd></div>
+    <div><dt>simulations</dt><dd>{{ c.simulations|length }}</dd></div>
+    <div><dt>on my cheat sheet</dt><dd><a href="{{ base }}/exams/{{ c.id }}/cheatsheet">📌 {{ c.bookmarked }}</a></dd></div>
+  </dl>
+  <details class="more"><summary>More</summary><div class="row">
+    <button class="btn ghost sm" data-home-dup="{{ c.id }}" type="button">Duplicate</button>
+    <button class="btn ghost sm" data-home-reset="{{ c.id }}" type="button">Reset progress</button>
+    <button class="btn danger sm" data-home-del="{{ c.id }}" data-title="{{ c.title }}" type="button">Delete</button>
+  </div></details>
+</article>
+{% endfor %}
+<p><button class="add-goal" id="new-exam" type="button">+ New exam</button></p>
 <dialog id="exam-dialog"><form method="dialog" id="exam-form" class="dlg">
   <h2>New exam</h2>
   <label class="f" for="exam-title">Title</label><input id="exam-title" type="text" maxlength="200" required placeholder="e.g. AWS Cloud Practitioner">

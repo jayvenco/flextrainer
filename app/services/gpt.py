@@ -214,6 +214,27 @@ NOTES_SYSTEM = (
     "nothing is worth comparing. Give 2 or 3 questions per note."
 )
 
+SUMMARY_SYSTEM = (
+    "You summarise study material for someone preparing an exam. Reply ONLY with JSON: "
+    '{"summary":"..."}. Write the summary in Markdown using only headings (##, ###), bullet lists starting with '
+    '"- ", short paragraphs and **bold** for key terms. Cover every topic, keep facts exact, name the differences '
+    "that exam questions like to test, and never add facts that are not in the material. Write in the language of "
+    "the material."
+)
+
+
+def summarise(cfg: dict, text: str, max_chunks: int = 8, on_chunk=None) -> str:
+    parts = []
+    chunks = _chunks(text, 12000)[:max_chunks]
+    for n, chunk in enumerate(chunks, 1):
+        if on_chunk:
+            on_chunk(n, len(chunks))
+        summary = _chat(cfg, SUMMARY_SYSTEM, chunk, timeout=180).get("summary")
+        if isinstance(summary, str) and summary.strip():
+            parts.append(summary.strip())
+    return "\n\n".join(parts)
+
+
 TRANSLATE_SYSTEM = (
     "Translate the string values of the JSON object you get into Dutch. Keep product names, technical terms that "
     "exams use in English, code and numbers unchanged. Reply ONLY with a JSON object with exactly the same keys "

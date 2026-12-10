@@ -50,7 +50,7 @@ def test_simulation_score_mastery_and_filters(auth):
     s = c.get(f"/ui/sessions/{sid}/summary").json()
     assert (s["mode"], s["score"], s["pass_mark"]) == ("exam", 60, 70)
     page = c.get(f"/exams/{exam}").text
-    assert "60% failed" in page and "best simulation 60%" in c.get("/").text
+    assert "60% failed" in page and "<dt>best simulation</dt><dd>60%</dd>" in c.get("/").text
     # an abandoned simulation does not count
     _start(c, exam, mode="exam")
     _start(c, exam)
@@ -58,7 +58,9 @@ def test_simulation_score_mastery_and_filters(auth):
 
     for _ in range(3):
         _play(c, _start(c, exam).json()["id"])
-    assert "100% mastered (10 / 10)" in c.get("/").text
+    assert 'aria-label="10 of 10 questions mastered"' in c.get("/").text
+    assert c.post(f"/ui/exams/{exam}/passed", json={"passed": True}).json() == {"passed": True}
+    assert "Passed! 🎓" in c.get("/").text
 
     assert _start(c, exam, mode="bookmarked").status_code == 409
     q = c.get(f"/ui/sessions/{_start(c, exam).json()['id']}/question").json()["question"]
@@ -147,3 +149,56 @@ def test_model_without_temperature_support(monkeypatch):
     assert gpt.test_connection(cfg) == "gpt-5.5"
     assert gpt.test_connection(cfg) == "gpt-5.5"
     assert ["temperature" in b for b in sent] == [True, False, False]  # remembered after the first refusal
+
+
+def test_learn_import_summary_and_questions(auth, monkeypatch):
+    from app.services import library, mslearn, scraper
+
+    c = auth
+    base = "https://learn.microsoft.com/en-us/training"
+    pages = {
+        f"{base}/paths/demo-path/": '<a href="../../modules/demo-module/">m</a><a href="../../modules/demo-module/">m</a>',
+        f"{base}/modules/demo-module/": "<title>Demo module - Training | Microsoft Learn</title>"
+        '<ul id="unit-list"><a href="1-intro">i</a><a href="2-knowledge-check">k</a></ul>',
+        f"{base}/modules/demo-module/1-intro": "---\ntitle: x\n---\n# Intro\n\nCompleted\n\n- 3 minutes\n\n"
+        "![pic](a.png)\n:::zone x\nA **token** is a [unit](u) of text. <script>alert(1)</script>\n",
+    }
+    fetched = []
+
+    def fake_get(url, accept, max_bytes):
+        fetched.append(url)
+        return pages[url].encode(), "text/html", url, "utf-8"
+
+    def fake_chat(cfg, system, user, timeout=90):
+        if system == gpt.SUMMARY_SYSTEM:
+            assert "A **token** is a unit of text." in user and "Completed" not in user
+            return {"summary": "## Tokens\n- **Token**: a unit <b>of</b> text"}
+        return {"questions": [{"text": "What is a token?", "options": ["a unit", "a model"], "correct": ["A"]}]}
+
+    monkeypatch.setattr(scraper, "_get", fake_get)
+    monkeypatch.setattr(gpt, "_chat", fake_chat)
+    c.post("/ui/settings/openai", json={"key": "sk-test-1234567890", "model": "gpt-5.5"})
+    exam = c.post("/ui/exams", json={"title": "Learn"}).json()["id"]
+
+    for bad in ("https://evil.example/training/modules/x/", "http://learn.microsoft.com/training/modules/x/"):
+        assert c.post(f"/ui/exams/{exam}/learn", json={"url": bad}).status_code == 422
+    body = {"url": f"{base}/paths/demo-path/?WT.mc_id=1", "summarise": True, "questions": True}
+    assert c.post(f"/ui/exams/{exam}/learn", json=body).status_code == 200
+    assert not any("knowledge-check" in u for u in fetched)
+
+    page = c.get(f"/exams/{exam}").text
+    assert "Demo module" in page and "Summary: Demo module" in page and "What is a token?" in page
+    import re
+
+    summary_id = re.search(r'href="/library/(\d+)"[^>]*>Summary: Demo module', page).group(1)
+    view = c.get(f"/library/{summary_id}").text
+    assert "<strong>Token</strong>" in view and "<h3>Tokens</h3>" in view and "&lt;b&gt;of&lt;/b&gt;" in view
+    assert library.markdown_html("<script>") == "<p>&lt;script&gt;</p>"
+    assert mslearn.parse_url("https://learn.microsoft.com/nl-nl/training/modules/abc/1-x")[2].endswith(
+        "/nl-nl/training/modules/abc/"
+    )
+
+    module_id = re.search(r'data-make="summary" data-mat="(\d+)"', page).group(1)
+    assert c.post(f"/ui/materials/{module_id}/make", json={"what": "questions"}).status_code == 200
+    jobs = c.get(f"/ui/imports?exam_id={exam}").json()["jobs"]
+    assert jobs[0]["kind"] == "questions" and "already" in jobs[0]["error"]

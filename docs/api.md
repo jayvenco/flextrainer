@@ -20,6 +20,9 @@ Internal UI endpoints (prefix `/ui`, cookie session):
 | Import status | `GET /ui/imports[?exam_id=]`, `GET /ui/imports/active`, `DELETE /ui/imports/finished`. Upload, scrape and paste return immediately with one job per item (`status` queued, running, done or failed) |
 | Import | `POST /ui/exams/{id}/upload`, `POST /ui/exams/{id}/scrape`, `DELETE /ui/sources/{id}` | Optional fields: `ai`, `generate` (ChatGPT generates multiple choice from the material).
 | Pictures | `GET /ui/images/{id}`, `POST /ui/questions/{id}/images` (file), `DELETE /ui/questions/{id}/images/{image_id}` |
+| Microsoft Learn | `POST /ui/exams/{id}/learn` (`{"url", "summarise", "questions"}`; background job, only `learn.microsoft.com/.../training/` modules and paths) |
+| From material | `POST /ui/materials/{id}/make` (`{"what": "summary"\|"questions"}`) |
+| Passed | `POST /ui/exams/{id}/passed` (`{"passed": bool}`) |
 | Study sessions | `POST /ui/exams/{id}/sessions` also takes `mode` `review`, `exam`, `bookmarked`, `disputed` and `start_id` |
 | Bookmark / note | `POST /ui/questions/{id}/mark` (`{"bookmarked": bool, "note": str}`, both optional) |
 | Translation | `POST /ui/questions/{id}/translate` (`{"session_id": n}`; explanations are included only once answered) |

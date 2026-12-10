@@ -5,6 +5,8 @@ Only types that are safe to serve are accepted; HTML and SVG are refused because
 
 from __future__ import annotations
 
+import re
+from html import escape
 from urllib.parse import quote
 
 from . import extract, images
@@ -64,6 +66,36 @@ def text_preview(filename: str, data: bytes) -> str:
     except extract.ExtractError as exc:
         return f"No preview available: {exc}"
     return text[:TEXT_PREVIEW_CHARS]
+
+
+def markdown_html(text: str) -> str:
+    """A very small, safe Markdown view: everything is escaped first; only headings, lists and bold are added."""
+
+    def inline(s: str) -> str:
+        return re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escape(s))
+
+    out: list[str] = []
+    in_list = False
+    for line in text.split("\n"):
+        item = re.match(r"\s*(?:[-*]|\d+\.)\s+(.*)", line)
+        if item:
+            if not in_list:
+                out.append("<ul>")
+                in_list = True
+            out.append(f"<li>{inline(item.group(1))}</li>")
+            continue
+        if in_list:
+            out.append("</ul>")
+            in_list = False
+        head = re.match(r"(#{1,4})\s+(.*)", line)
+        if head:
+            level = min(len(head.group(1)) + 1, 4)
+            out.append(f"<h{level}>{inline(head.group(2))}</h{level}>")
+        elif line.strip():
+            out.append(f"<p>{inline(line)}</p>")
+    if in_list:
+        out.append("</ul>")
+    return "\n".join(out)
 
 
 def disposition(filename: str, download: bool) -> str:

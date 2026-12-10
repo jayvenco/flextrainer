@@ -172,3 +172,29 @@ pre.doc{white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit;margin:0
 .selfq{margin:12px 0}.why{margin:10px 0}
 button[aria-pressed=true].btn.ghost{outline:2px solid currentColor}
 @media print{.nav,header,footer,.noprint,textarea:empty{display:none!important}.card{break-inside:avoid;box-shadow:none}}
+
+/* dashboard */
+.greet h1{margin-bottom:8px}.greet em{font-style:normal;color:var(--accent,currentColor)}
+.bubble{display:inline-block;padding:10px 16px;border-radius:14px;background:color-mix(in srgb,var(--accent,#4aa3df) 14%,transparent);font-weight:600}
+.goal{border-left:8px solid var(--accent,#4aa3df);margin-bottom:16px}.goal h2{margin:0}.goal h2 a{text-decoration:none;color:inherit}.goal.done{border-left-color:#8a4a86}
+.goal .bar{margin:14px 0}
+.btn.passed{background:transparent;color:inherit;border:2px solid #8a4a86}.btn.passed.on{background:#6d2a67;color:#fff}
+.figures{display:flex;flex-wrap:wrap;gap:8px 28px;margin:0}.figures div{display:flex;flex-direction:column-reverse}.figures dt{font-size:.85rem;opacity:.75}.figures dd{margin:0;font-weight:700;font-size:1.25rem}
+.more{margin-top:10px}.more summary{cursor:pointer;font-size:.9rem;opacity:.75}.more .row{margin-top:8px}
+.add-goal{font:inherit;font-weight:600;color:inherit;background:transparent;border:2px dashed color-mix(in srgb,currentColor 35%,transparent);border-radius:12px;padding:12px 20px;cursor:pointer}
+/* exam workspace */
+.ws-head{margin-bottom:12px;border-bottom:3px solid var(--accent,#4aa3df);padding-bottom:10px}
+.chip{font-weight:700;border:1px solid var(--accent,#4aa3df);border-radius:8px;padding:2px 10px}
+.count{font-size:.8em;border-radius:999px;padding:0 8px;background:color-mix(in srgb,var(--accent,#4aa3df) 22%,transparent)}
+.ws{display:grid;grid-template-columns:210px minmax(0,1fr);gap:16px;align-items:start}
+.ws-side{position:sticky;top:12px;display:flex;flex-direction:column;gap:4px}
+.ws-tab{font:inherit;font-weight:600;color:inherit;text-align:left;background:transparent;border:0;border-left:4px solid transparent;border-radius:8px;padding:10px 12px;cursor:pointer}
+.ws-tab[aria-current=page]{background:color-mix(in srgb,var(--accent,#4aa3df) 16%,transparent);border-left-color:var(--accent,#4aa3df)}
+.ws-main{min-width:0}.ws-main>.card,.ws-panel>.card{margin-bottom:16px}#import-list:not(:has(.jobs)){display:none}
+fieldset.chips{border:0;padding:0;margin:0 0 14px;display:flex;flex-wrap:wrap;gap:8px}.chips legend{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;opacity:.75;margin-bottom:6px}
+.chips label{position:relative}.chips input{position:absolute;opacity:0;width:1px;height:1px}
+.chips span{display:inline-block;border:1px solid color-mix(in srgb,currentColor 30%,transparent);border-radius:8px;padding:7px 12px;cursor:pointer}
+.chips input:checked+span{border-color:var(--accent,#4aa3df);background:color-mix(in srgb,var(--accent,#4aa3df) 18%,transparent);font-weight:600}
+.chips input:focus-visible+span{outline:2px solid var(--accent,#4aa3df);outline-offset:2px}
+.btn.big{font-size:1.1rem;padding:14px 28px}
+@media (max-width:720px){.ws{grid-template-columns:minmax(0,1fr)}.ws-side{position:static;flex-direction:row;overflow-x:auto}.ws-tab{white-space:nowrap;border-left:0;border-bottom:3px solid transparent}.ws-tab[aria-current=page]{border-bottom-color:var(--accent,#4aa3df)}}

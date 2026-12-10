@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from ..database import SessionLocal
 from ..models import Exam, ImportJob, Material, Source, StudyNote, now
-from . import exams, extract, gpt, images, parser, scraper, store
+from . import exams, extract, gpt, images, mslearn, parser, scraper, store
 
 log = logging.getLogger("flextrainer.imports")
 
@@ -46,32 +46,15 @@ def submit(job_id: int, load: Callable[[Progress], tuple[extract.Doc, str, str]]
         _executor.submit(_run, job_id, load, use_ai, generate)
 
 
-def submit_notes(job_id: int) -> None:
+def _submit_task(job_id: int, work: Callable[[Session, Exam, Progress], tuple[int, str]]) -> None:
+    """Run a ChatGPT or download task as a job. work() returns (number of results, message when there are none)."""
     if RUN_INLINE:
-        _run_notes(job_id)
+        _run_task(job_id, work)
     else:
-        _executor.submit(_run_notes, job_id)
+        _executor.submit(_run_task, job_id, work)
 
 
-def _notes_source(db: Session, exam: Exam, progress: Progress) -> str:
-    """The exam's study material; without material, the questions and their explanations."""
-    texts = []
-    for m in db.query(Material).filter(Material.exam_id == exam.id).order_by(Material.id):
-        if m.mime.startswith("image/"):
-            continue
-        progress(f"Reading {m.title}"[:80])
-        try:
-            texts.append(extract.extract_text(m.filename, m.data))
-        except extract.ExtractError as exc:
-            log.warning("Material %s could not be read: %s", m.id, exc)
-    if any(t.strip() for t in texts):
-        return "\n\n".join(texts)
-    return "\n\n".join(
-        "\n".join([q.text, *(f"- {o}" for o in q.options), q.explanation or q.verify_note]) for q in exam.questions
-    )
-
-
-def _run_notes(job_id: int) -> None:
+def _run_task(job_id: int, work) -> None:
     def progress(stage: str, step: int = 0, steps: int = 0) -> None:
         _update(job_id, stage=stage, step=step, steps=steps)
 
@@ -82,32 +65,149 @@ def _run_notes(job_id: int) -> None:
             exam = db.get(Exam, job.exam_id) if job else None
             if not exam:
                 return
-            text = _notes_source(db, exam, progress)
-            cfg = store.openai_config(db)
-            notes = gpt.write_notes(
-                cfg, text, on_chunk=lambda n, total: progress("ChatGPT is writing study notes", n, total)
-            )
-            if notes:  # only replace the old notes when there is something new
-                db.query(StudyNote).filter(StudyNote.exam_id == exam.id).delete()
-                for pos, note in enumerate(notes, 1):
-                    db.add(StudyNote(exam_id=exam.id, position=pos, title=note["title"], body_json=json.dumps(note)))
-                db.commit()
+            count, message = work(db, exam, progress)
         _update(
             job_id,
-            status="done" if notes else "failed",
-            stage="Finished" if notes else "Nothing written",
+            status="done" if count else "failed",
+            stage="Finished" if count else "Nothing created",
             step=0,
             steps=0,
-            found=len(notes),
-            added=len(notes),
-            message="" if notes else "ChatGPT returned no study notes.",
+            found=count,
+            added=count,
+            message="" if count else message,
             finished_at=now(),
         )
-    except (gpt.GptError, extract.ExtractError) as exc:
+    except (gpt.GptError, extract.ExtractError, scraper.ScrapeError, exams.ExamError) as exc:
         _update(job_id, status="failed", stage="Failed", message=str(exc), finished_at=now())
     except Exception:  # noqa: BLE001
-        log.exception("Writing study notes failed")
+        log.exception("Job %s failed", job_id)
         _update(job_id, status="failed", stage="Failed", message="Unexpected error, see the logs.", finished_at=now())
+
+
+def _chunk_progress(progress: Progress, stage: str):
+    return lambda n, total: progress(stage, n, total)
+
+
+def _material_text(material: Material) -> str:
+    return extract.extract_text(material.filename, material.data)
+
+
+def _notes_source(db: Session, exam: Exam, progress: Progress) -> str:
+    """The exam's study material; without material, the questions and their explanations."""
+    texts = []
+    for m in db.query(Material).filter(Material.exam_id == exam.id).order_by(Material.id):
+        if m.mime.startswith("image/") or m.title.startswith("Summary: "):
+            continue
+        progress(f"Reading {m.title}"[:80])
+        try:
+            texts.append(_material_text(m))
+        except extract.ExtractError as exc:
+            log.warning("Material %s could not be read: %s", m.id, exc)
+    if any(t.strip() for t in texts):
+        return "\n\n".join(texts)
+    return "\n\n".join(
+        "\n".join([q.text, *(f"- {o}" for o in q.options), q.explanation or q.verify_note]) for q in exam.questions
+    )
+
+
+def _write_notes(db: Session, exam: Exam, progress: Progress) -> tuple[int, str]:
+    text = _notes_source(db, exam, progress)
+    notes = gpt.write_notes(
+        store.openai_config(db), text, on_chunk=_chunk_progress(progress, "ChatGPT is writing study notes")
+    )
+    if notes:  # only replace the old notes when there is something new
+        db.query(StudyNote).filter(StudyNote.exam_id == exam.id).delete()
+        for pos, note in enumerate(notes, 1):
+            db.add(StudyNote(exam_id=exam.id, position=pos, title=note["title"], body_json=json.dumps(note)))
+        db.commit()
+    return len(notes), "ChatGPT returned no study notes."
+
+
+def _summarise(db: Session, exam: Exam, material_id: int, progress: Progress) -> tuple[int, str]:
+    m = db.get(Material, material_id)
+    if not m:
+        return 0, "The material was deleted."
+    text = gpt.summarise(
+        store.openai_config(db),
+        _material_text(m),
+        on_chunk=_chunk_progress(progress, "ChatGPT is writing the summary"),
+    )
+    if not text:
+        return 0, "ChatGPT returned no summary."
+    title = f"Summary: {m.title}"[:300]
+    db.query(Material).filter(Material.exam_id == exam.id, Material.title == title).delete()
+    data = text.encode()
+    db.add(
+        Material(
+            exam_id=exam.id,
+            title=title,
+            filename=f"{title[:200]}.md".replace("/", "-"),
+            mime="text/markdown",
+            size=len(data),
+            data=data,
+        )
+    )
+    db.commit()
+    return 1, ""
+
+
+def _make_questions(db: Session, exam: Exam, material_id: int, progress: Progress) -> tuple[int, str]:
+    m = db.get(Material, material_id)
+    if not m:
+        return 0, "The material was deleted."
+    parsed = gpt.generate_questions(
+        store.openai_config(db),
+        _material_text(m),
+        on_chunk=_chunk_progress(progress, "ChatGPT is writing practice questions"),
+    )
+    for item in parsed:
+        item["images"] = []
+    if not parsed:
+        return 0, "ChatGPT returned no questions."
+    source = Source(exam_id=exam.id, kind="file", name=m.title[:300])
+    db.add(source)
+    db.commit()
+    added, _ = exams.add_questions(db, exam, parsed, source)
+    if not added:
+        db.delete(source)
+        db.commit()
+    return added, "All generated questions were already in the exam."
+
+
+def submit_notes(job_id: int) -> None:
+    _submit_task(job_id, _write_notes)
+
+
+def submit_summary(job_id: int, material_id: int) -> None:
+    _submit_task(job_id, lambda db, exam, progress: _summarise(db, exam, material_id, progress))
+
+
+def submit_questions(job_id: int, material_id: int) -> None:
+    _submit_task(job_id, lambda db, exam, progress: _make_questions(db, exam, material_id, progress))
+
+
+def submit_learn(job_id: int, url: str, summarise: bool, questions: bool) -> None:
+    """Save Microsoft Learn modules as library material, optionally followed by summaries and questions."""
+
+    def work(db: Session, exam: Exam, progress: Progress) -> tuple[int, str]:
+        made = []
+        for slug, title, text in mslearn.fetch(url, progress):
+            data = text.encode()
+            db.query(Material).filter(Material.exam_id == exam.id, Material.filename == f"{slug}.md").delete()
+            m = Material(
+                exam_id=exam.id, title=title, filename=f"{slug}.md", mime="text/markdown", size=len(data), data=data
+            )
+            db.add(m)
+            db.commit()
+            made.append(m.id)
+        for material_id in made:
+            if summarise:
+                _summarise(db, exam, material_id, progress)
+            if questions:
+                _make_questions(db, exam, material_id, progress)
+        return len(made), "Nothing was downloaded."
+
+    _submit_task(job_id, work)
 
 
 def job_json(job: ImportJob, exam_title: str = "") -> dict:

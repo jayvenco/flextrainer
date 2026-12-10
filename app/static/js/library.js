@@ -26,6 +26,16 @@
     });
   }
 
+  document.querySelectorAll('[data-make]').forEach((b) => b.addEventListener('click', async () => {
+    b.disabled = true;
+    try {
+      await api('POST', `/ui/materials/${b.dataset.mat}/make`, { what: b.dataset.make });
+      toast('Started. ChatGPT works in the background; follow it under Imports.');
+      if (ft.refreshImports) ft.refreshImports(); else if (ft.watchImports) ft.watchImports();
+    } catch (err) { toast(err.message, true); }
+    b.disabled = false;
+  }));
+
   const dlg = $('#mat-dialog');
   let renaming = null;
   document.querySelectorAll('[data-ren-mat]').forEach((b) => b.addEventListener('click', () => {
