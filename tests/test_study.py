@@ -152,6 +152,8 @@ def test_model_without_temperature_support(monkeypatch):
 
 
 def test_learn_import_summary_and_questions(auth, monkeypatch):
+    import re
+
     from app.services import library, mslearn, scraper
 
     c = auth
@@ -170,6 +172,11 @@ def test_learn_import_summary_and_questions(auth, monkeypatch):
         return pages[url].encode(), "text/html", url, "utf-8"
 
     def fake_chat(cfg, system, user, timeout=90):
+        if system == gpt.NOTES_SYSTEM:
+            assert user.startswith("Exam parts:\n- Concepts (40%)\n- Building (60%)")
+            return {
+                "notes": [{"part": "Building (60%)", "title": "Agents"}, {"part": "Concepts (40%)", "title": "Tokens"}]
+            }
         if system == gpt.SUMMARY_SYSTEM:
             assert "A **token** is a unit of text." in user and "Completed" not in user
             return {"summary": "## Tokens\n- **Token**: a unit <b>of</b> text"}
@@ -182,14 +189,28 @@ def test_learn_import_summary_and_questions(auth, monkeypatch):
 
     for bad in ("https://evil.example/training/modules/x/", "http://learn.microsoft.com/training/modules/x/"):
         assert c.post(f"/ui/exams/{exam}/learn", json={"url": bad}).status_code == 422
-    body = {"url": f"{base}/paths/demo-path/?WT.mc_id=1", "summarise": True, "questions": True}
+    parts = {"parts": "- Concepts (40%)\nBuilding (60%)"}
+    assert c.post(f"/ui/exams/{exam}/parts", json=parts).status_code == 200
+    body = {"url": f"{base}/paths/demo-path/?WT.mc_id=1", "chapters": True, "questions": True}
     assert c.post(f"/ui/exams/{exam}/learn", json=body).status_code == 200
     assert not any("knowledge-check" in u for u in fetched)
 
+    reader = c.get(f"/exams/{exam}/read").text
+    assert reader.index("Concepts (40%)") < reader.index("Building (60%)") and 'id="quicknotes"' in reader
     page = c.get(f"/exams/{exam}").text
-    assert "Demo module" in page and "Summary: Demo module" in page and "What is a token?" in page
-    import re
+    assert "Demo module" in page and "Open the reader" in page and "What is a token?" in page
+    # importing the same module again replaces its chapters instead of doubling them
+    c.post(f"/ui/exams/{exam}/learn", json={**body, "questions": False})
+    assert c.get(f"/exams/{exam}/read").text.count('class="card note chapter"') == 2
 
+    note = c.post(f"/ui/exams/{exam}/quicknotes", json={"text": " exam <tip> ", "context": "Agents"}).json()
+    assert note["text"] == "exam <tip>" and c.get(f"/ui/exams/{exam}/quicknotes").json()["notes"][0]["id"] == note["id"]
+    assert "exam &lt;tip&gt;" in c.get(f"/exams/{exam}/cheatsheet").text
+    assert c.post(f"/ui/exams/{exam}/quicknotes", json={"text": "   "}).status_code == 422
+    assert c.delete(f"/ui/quicknotes/{note['id']}").status_code == 200
+    module = re.search(r'data-make="summary" data-mat="(\d+)"', page).group(1)
+    assert c.post(f"/ui/materials/{module}/make", json={"what": "summary"}).status_code == 200
+    page = c.get(f"/exams/{exam}").text
     summary_id = re.search(r'href="/library/(\d+)"[^>]*>Summary: Demo module', page).group(1)
     view = c.get(f"/library/{summary_id}").text
     assert "<strong>Token</strong>" in view and "<h3>Tokens</h3>" in view and "&lt;b&gt;of&lt;/b&gt;" in view
@@ -221,3 +242,9 @@ def test_connection_test_uses_form_values(auth, monkeypatch):
     assert c.post("/ui/settings/openai/test").json()["model"] == "gpt-5.5"
     failed = c.post("/ui/settings/openai/test", json={"model": "nope"})
     assert failed.status_code == 502 and "does not exist" in failed.json()["detail"]
+
+
+def test_chapters_from_several_chunks_are_not_doubled(monkeypatch):
+    note = {"notes": [{"part": "A", "title": "Same topic"}]}
+    monkeypatch.setattr(gpt, "_chat", lambda *a, **k: note)
+    assert len(gpt.write_notes({}, "x\n" * 20000)) == 1

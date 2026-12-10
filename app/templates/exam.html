@@ -25,32 +25,30 @@
 
 <div class="ws-panel" data-panel="read">
 <section class="card">
-  <h2>Study notes</h2>
-  <p class="muted small">ChatGPT writes chapters with a decision rule, theory and self-check questions from your material (or from the questions when there is none). Verify before relying on them.</p>
-  <button class="btn" type="button" id="make-notes" data-replace="{{ 1 if notes else 0 }}" {{ '' if gpt else 'disabled' }}>{{ 'Rewrite notes' if notes else 'Write study notes' }}</button>
+  <h2>Study chapters</h2>
+  <p class="muted small">Summaries split into the parts of the exam, read here on the site. Verify before relying on them.</p>
+  {% if groups %}<ul class="plain">{% for g in groups %}<li class="row between"><span>{{ g.part }}</span><span class="muted small">{{ g.notes|selectattr('done')|list|length }} of {{ g.notes|length }} done</span></li>{% endfor %}</ul>
+  <p><a class="btn big" href="{{ base }}/exams/{{ exam.id }}/read">Open the reader</a></p>{% endif %}
+  <form id="parts-form">
+    <label class="f" for="parts">Parts of the exam, one per line (from the official study guide; leave empty to let ChatGPT decide)</label>
+    <textarea id="parts" rows="4" maxlength="3000" placeholder="AI concepts and capabilities (40-45%)&#10;Building AI solutions with Foundry (55-60%)">{{ exam.parts }}</textarea>
+    <p class="row"><button class="btn ghost" type="submit">Save parts</button>
+      <button class="btn ghost" type="button" id="make-notes" data-replace="{{ 1 if groups else 0 }}" {{ '' if gpt else 'disabled' }}>{{ 'Rewrite all chapters from my material' if groups else 'Write chapters from my material' }}</button></p>
+  </form>
   {% if not gpt %}<p class="small"><a href="{{ base }}/settings">Add your ChatGPT API key in Settings.</a></p>{% endif %}
 </section>
-{% if notes %}
-<nav class="card" aria-label="Notes index"><b>{{ notes|selectattr('done')|list|length }} of {{ notes|length }} done</b>
-  <ul class="plain">{% for n in notes %}<li><a href="#note-{{ n.id }}">{{ '✔ ' if n.done }}{{ n.title }}</a></li>{% endfor %}</ul></nav>
-{% for n in notes %}{% set b = n.body %}
-<article class="card note" id="note-{{ n.id }}">
-  <h2>{{ n.title }}</h2>
-  {% if b.rule %}<p class="rule"><b>Decision rule:</b> {{ b.rule }}</p>{% endif %}
-  {% for p in b.theory %}<p>{{ p }}</p>{% endfor %}
-  {% if b.table and b.table.headers and b.table.rows %}<div class="tablewrap"><table><thead><tr>{% for c in b.table.headers %}<th>{{ c }}</th>{% endfor %}</tr></thead>
-    <tbody>{% for r in b.table.rows %}<tr>{% for c in r %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% endif %}
-  {% if b.mnemonic %}<p><b>Memory aid:</b> {{ b.mnemonic }}</p>{% endif %}
-  {% if b.pitfalls %}<h3>Common mistakes</h3><ul>{% for p in b.pitfalls %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}
-  {% if b.questions %}<h3>Check yourself</h3>
-    {% for q in b.questions %}<div class="selfq"><p><b>{{ q.text }}</b></p><ol class="opts" type="A">{% for o in q.options %}<li>{{ o }}</li>{% endfor %}</ol>
-      <details><summary>Show answer</summary><p>{% for i in q.correct %}{{ 'ABCDEFGH'[i] }}. {{ q.options[i] }} {% endfor %}{% if q.explanation %}— {{ q.explanation }}{% endif %}</p></details></div>{% endfor %}
-    <p><button class="btn ghost sm" type="button" data-add-questions="{{ n.id }}">Add these questions to the exam</button></p>
-  {% endif %}
-  <label class="check"><input type="checkbox" data-done="{{ n.id }}" {{ 'checked' if n.done }}> I have worked through this note</label>
-</article>
-{% endfor %}
-{% endif %}
+
+<section class="card">
+  <h2>Add Microsoft Learn training</h2>
+  <p class="muted small">Paste the address of a self-paced module or learning path. Fill in the exam parts above first, so the chapters are sorted under them.</p>
+  <form id="learn-form">
+    <label class="f" for="learn-url">Module or learning path address</label>
+    <input id="learn-url" type="url" required maxlength="500" placeholder="https://learn.microsoft.com/en-us/training/modules/...">
+    <label class="check"><input type="checkbox" id="learn-chapters" {{ 'checked' if gpt else 'disabled' }}> Make summary chapters, split into exam parts (ChatGPT)</label>
+    <label class="check"><input type="checkbox" id="learn-questions" {{ '' if gpt else 'disabled' }}> Make practice questions from it (ChatGPT)</label>
+    <p><button class="btn" type="submit">Add from Microsoft Learn</button></p>
+  </form>
+</section>
 
 <section class="card">
   <div class="row between"><h2>Study material</h2><a class="small" href="{{ base }}/library">open library</a></div>
@@ -63,17 +61,6 @@
   </form>
 </section>
 
-<section class="card">
-  <h2>Add Microsoft Learn training</h2>
-  <p class="muted small">Paste the address of a self-paced module or learning path. The text is saved under Study material for your own use.</p>
-  <form id="learn-form">
-    <label class="f" for="learn-url">Module or learning path address</label>
-    <input id="learn-url" type="url" required maxlength="500" placeholder="https://learn.microsoft.com/en-us/training/modules/...">
-    <label class="check"><input type="checkbox" id="learn-summary" {{ 'checked' if gpt else 'disabled' }}> Write a summary of each module (ChatGPT)</label>
-    <label class="check"><input type="checkbox" id="learn-questions" {{ '' if gpt else 'disabled' }}> Make practice questions from it (ChatGPT)</label>
-    <p><button class="btn" type="submit">Add from Microsoft Learn</button></p>
-  </form>
-</section>
 </div>
 
 <div class="ws-panel" data-panel="questions">
@@ -252,5 +239,6 @@
   <label class="f" for="exam-desc">Description</label><input id="exam-desc" type="text" maxlength="2000">
   <div class="row end"><button class="btn ghost" type="button" id="exam-cancel">Cancel</button><button class="btn" type="submit">Save</button></div>
 </form></dialog>
+<div id="quicknotes" data-exam="{{ exam.id }}"></div>
 {% endblock %}
-{% block scripts %}<script src="{{ base }}/static/js/imports.js"></script><script src="{{ base }}/static/js/exam.js"></script><script src="{{ base }}/static/js/library.js"></script><script src="{{ base }}/static/js/study.js"></script><script src="{{ base }}/static/js/workspace.js"></script>{% endblock %}
+{% block scripts %}<script src="{{ base }}/static/js/quicknotes.js"></script><script src="{{ base }}/static/js/imports.js"></script><script src="{{ base }}/static/js/exam.js"></script><script src="{{ base }}/static/js/library.js"></script><script src="{{ base }}/static/js/study.js"></script><script src="{{ base }}/static/js/workspace.js"></script>{% endblock %}

@@ -4,6 +4,8 @@ All notable changes to FlexTrainer. Format: [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 ### Added
+- **Reader**: study chapters (also made from a Microsoft Learn address) read on the site, grouped by the parts of the exam, with an index, search, a *done* mark and previous/next.
+- **Floating notes** per exam on the exam, reader and practice pages; they also appear on the cheat sheet.
 - **Microsoft Learn**: paste a self-paced module or learning path address; the text is saved as study material, optionally with a summary and practice questions.
 - **Summarise** and **Make questions** on every text file in the study material (ChatGPT, runs in the background).
 - **Mark as passed** on an exam.

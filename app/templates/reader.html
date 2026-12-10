@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Read · {{ exam.title }} · {{ app_name }}{% endblock %}
+{% block body %}
+<div class="ws-head row between">
+  <div class="row"><a class="small" href="{{ base }}/exams/{{ exam.id }}">&larr; {{ exam.title }}</a><span class="chip">Reader</span></div>
+  <a class="btn ghost sm" href="{{ base }}/exams/{{ exam.id }}/cheatsheet">📌 Cheat sheet and notes</a>
+</div>
+<div id="study-card" data-exam="{{ exam.id }}"></div>
+{% if not groups %}<div class="card empty"><p class="muted">No chapters yet. Add Microsoft Learn training or material under <a href="{{ base }}/exams/{{ exam.id }}#read">Read</a>.</p></div>
+{% else %}
+<div class="ws reader">
+<nav class="ws-side index card" aria-label="Chapters">
+  <input type="search" id="index-search" placeholder="Search chapters…" aria-label="Search chapters">
+  {% for g in groups %}<div class="index-part"><b>{{ g.part }}</b>
+    <ul class="plain">{% for n in g.notes %}<li><input type="checkbox" data-done="{{ n.id }}" aria-label="{{ n.title }} done" {{ 'checked' if n.done }}><a href="#note-{{ n.id }}">{{ n.title }}</a></li>{% endfor %}</ul></div>{% endfor %}
+</nav>
+<div class="ws-main">
+{% for g in groups %}{% for n in g.notes %}{% set b = n.body %}
+<article class="card note chapter" id="note-{{ n.id }}" data-title="{{ n.title }}">
+  <p class="small muted">{{ g.part }}</p>
+  <h2>{{ n.title }}</h2>
+  {% if b.rule %}<p class="rule"><b>Decision rule:</b> {{ b.rule }}</p>{% endif %}
+  {% for p in b.theory %}<p>{{ p }}</p>{% endfor %}
+  {% if b.table and b.table.headers and b.table.rows %}<div class="tablewrap"><table><thead><tr>{% for c in b.table.headers %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for r in b.table.rows %}<tr>{% for c in r %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% endif %}
+  {% if b.mnemonic %}<p><b>Memory aid:</b> {{ b.mnemonic }}</p>{% endif %}
+  {% if b.pitfalls %}<h3>Common mistakes</h3><ul>{% for p in b.pitfalls %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}
+  {% if b.questions %}<h3>Check yourself</h3>
+    {% for q in b.questions %}<div class="selfq"><p><b>{{ q.text }}</b></p><ol class="opts" type="A">{% for o in q.options %}<li>{{ o }}</li>{% endfor %}</ol>
+      <details><summary>Show answer</summary><p>{% for i in q.correct %}{{ 'ABCDEFGH'[i] }}. {{ q.options[i] }} {% endfor %}{% if q.explanation %}— {{ q.explanation }}{% endif %}</p></details></div>{% endfor %}
+    <p><button class="btn ghost sm" type="button" data-add-questions="{{ n.id }}">Add these questions to the exam</button></p>
+  {% endif %}
+  <div class="row between"><button class="btn ghost" type="button" data-prev>&larr; Previous</button><button class="btn" type="button" data-next>Done, next chapter &rarr;</button></div>
+</article>
+{% endfor %}{% endfor %}
+</div>
+</div>
+{% endif %}
+<div id="quicknotes" data-exam="{{ exam.id }}"></div>
+{% endblock %}
+{% block scripts %}<script src="{{ base }}/static/js/study.js"></script><script src="{{ base }}/static/js/reader.js"></script><script src="{{ base }}/static/js/quicknotes.js"></script>{% endblock %}

@@ -5,6 +5,8 @@
 <div class="hero row between"><div><h1>Cheat sheet</h1><p class="muted">Your bookmarked questions with their answers and your own notes.</p></div>
   {% if questions %}<div class="row noprint"><button class="btn ghost" type="button" id="print">Print</button><button class="btn" type="button" data-start="bookmarked">Practise these</button></div>{% endif %}</div>
 <div id="study-card" data-exam="{{ exam.id }}"></div>
+{% if quick %}<article class="card"><h2>My notes</h2>
+  <ul class="plain">{% for n in quick %}<li><div class="qn-text">{{ n.text }}</div>{% if n.context %}<div class="small muted">{{ n.context }}</div>{% endif %}</li>{% endfor %}</ul></article>{% endif %}
 {% for q in questions %}
 <article class="card">
   <p class="qtext">{{ q.text }}</p>

@@ -214,12 +214,14 @@ def _clean(value: object, limit: int) -> str:
 
 NOTES_SYSTEM = (
     "You write study notes for an exam from the material you get. Reply ONLY with JSON: "
-    '{"notes":[{"title":"...","rule":"one sentence decision rule","theory":["paragraph","paragraph"],'
+    '{"notes":[{"part":"...","title":"...","rule":"one sentence decision rule","theory":["paragraph","paragraph"],'
     '"table":{"headers":["..."],"rows":[["..."]]},"mnemonic":"...","pitfalls":["..."],'
     '"questions":[{"text":"...","options":["...","...","...","..."],"correct":["B"],"explanation":"..."}]}]}. '
     "Write 1 to 6 notes, one per topic, in the language of the material. Use only facts that are in the material or "
     "are common knowledge for the topic; never invent. Use plain text without Markdown. Leave table empty when "
-    "nothing is worth comparing. Give 2 or 3 questions per note."
+    "nothing is worth comparing. Give 2 or 3 questions per note. "
+    '"part" is the part of the exam the note belongs to: when a list of exam parts is given, copy one of those '
+    "names exactly; otherwise group the notes into a few parts with short names and reuse the same name."
 )
 
 SUMMARY_SYSTEM = (
@@ -250,14 +252,16 @@ TRANSLATE_SYSTEM = (
 )
 
 
-def write_notes(cfg: dict, text: str, max_chunks: int = 8, on_chunk=None) -> list[dict]:
+def write_notes(cfg: dict, text: str, parts: list[str] | None = None, max_chunks: int = 8, on_chunk=None) -> list[dict]:
     """Study notes from material. Every field is normalised to plain strings."""
     notes: list[dict] = []
     chunks = _chunks(text, 12000)[:max_chunks]
     for n, chunk in enumerate(chunks, 1):
         if on_chunk:
             on_chunk(n, len(chunks))
-        data = _chat(cfg, NOTES_SYSTEM, chunk, timeout=180)
+        known = list(parts or []) or list(dict.fromkeys(n["part"] for n in notes if n["part"]))
+        prompt = ("Exam parts:\n" + "\n".join(f"- {p}" for p in known) + "\n\nMaterial:\n" + chunk) if known else chunk
+        data = _chat(cfg, NOTES_SYSTEM, prompt, timeout=180)
         for item in data.get("notes") or []:
             if not isinstance(item, dict) or not _clean(item.get("title"), 300):
                 continue
@@ -266,6 +270,7 @@ def write_notes(cfg: dict, text: str, max_chunks: int = 8, on_chunk=None) -> lis
             rows = [[_clean(c, 300) for c in _list(r)][: len(headers)] for r in _list(table.get("rows"))][:20]
             notes.append(
                 {
+                    "part": _clean(item.get("part"), 200),
                     "title": _clean(item["title"], 300),
                     "rule": _clean(item.get("rule"), 600),
                     "theory": [_clean(p, 3000) for p in _list(item.get("theory")) if _clean(p, 3000)][:12],
@@ -275,7 +280,8 @@ def write_notes(cfg: dict, text: str, max_chunks: int = 8, on_chunk=None) -> lis
                     "questions": _normalise({"questions": _list(item.get("questions"))}, force_mc=True)[:5],
                 }
             )
-    return notes
+    unique = {(n["part"], n["title"].lower()): n for n in reversed(notes)}  # keeps the first of each
+    return [n for n in notes if unique[(n["part"], n["title"].lower())] is n]
 
 
 def _list(value: object) -> list:

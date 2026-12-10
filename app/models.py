@@ -35,6 +35,7 @@ class Exam(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text, default="")
+    parts: Mapped[str] = mapped_column(Text, default="", server_default="")  # exam parts, one per line
     passed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # the real exam
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=now)
     questions: Mapped[list["Question"]] = relationship(
@@ -86,6 +87,17 @@ class StudyNote(Base):
     @property
     def body(self) -> dict:
         return json.loads(self.body_json or "{}")
+
+
+class QuickNote(Base):
+    """A short note the owner jots down while studying one exam."""
+
+    __tablename__ = "quick_notes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    exam_id: Mapped[int] = mapped_column(ForeignKey("exams.id", ondelete="CASCADE"), index=True)
+    text: Mapped[str] = mapped_column(Text)
+    context: Mapped[str] = mapped_column(String(300), default="")  # what was on screen
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=now)
 
 
 class ImportJob(Base):

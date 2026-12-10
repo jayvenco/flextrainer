@@ -17,7 +17,20 @@ from sqlalchemy.orm import Session
 from ..config import FONT_SIZES, FONTS, THEMES
 from ..database import get_db
 from ..deps import throttled, ui_user
-from ..models import Attempt, Exam, Image, ImportJob, Material, PracticeSession, Question, Source, StudyNote, User, now
+from ..models import (
+    Attempt,
+    Exam,
+    Image,
+    ImportJob,
+    Material,
+    PracticeSession,
+    Question,
+    QuickNote,
+    Source,
+    StudyNote,
+    User,
+    now,
+)
 from ..services import backup, exams, extract, gpt, images, imports, library, mslearn, parser, scraper, store, study
 
 log = logging.getLogger("flextrainer.ui")
@@ -827,7 +840,7 @@ def make_from_material(material_id: int, body: MakeIn, user: User = Depends(thro
 
 class LearnIn(BaseModel):
     url: str = Field(min_length=10, max_length=500)
-    summarise: bool = False
+    chapters: bool = False
     questions: bool = False
 
 
@@ -838,10 +851,10 @@ def add_from_learn(exam_id: int, body: LearnIn, user: User = Depends(throttled),
         _, slug, url = mslearn.parse_url(body.url)
     except scraper.ScrapeError as exc:
         raise HTTPException(422, str(exc)) from exc
-    if body.summarise or body.questions:
+    if body.chapters or body.questions:
         _need_key(db)
     job = imports.create_job(db, exam, "learn", f"Microsoft Learn · {slug.replace('-', ' ')}")
-    imports.submit_learn(job.id, url, body.summarise, body.questions)
+    imports.submit_learn(job.id, url, body.chapters, body.questions)
     return {"id": job.id}
 
 
@@ -854,6 +867,57 @@ def mark_passed(exam_id: int, body: PassedIn, user: User = Depends(ui_user), db:
     _exam(db, exam_id).passed = body.passed
     db.commit()
     return {"passed": body.passed}
+
+
+# ---------- exam parts and quick notes ----------
+
+
+class PartsIn(BaseModel):
+    parts: str = Field(max_length=3000)
+
+
+@router.post("/exams/{exam_id}/parts")
+def save_parts(exam_id: int, body: PartsIn, user: User = Depends(ui_user), db: Session = Depends(get_db)):
+    _exam(db, exam_id).parts = body.parts.strip()
+    db.commit()
+    return {"ok": True}
+
+
+class QuickNoteIn(BaseModel):
+    text: str = Field(min_length=1, max_length=5000)
+    context: str = Field(default="", max_length=300)
+
+
+def _quick_json(n: QuickNote) -> dict:
+    return {"id": n.id, "text": n.text, "context": n.context, "date": n.created_at.strftime("%Y-%m-%d")}
+
+
+@router.get("/exams/{exam_id}/quicknotes")
+def quick_notes(exam_id: int, user: User = Depends(ui_user), db: Session = Depends(get_db)):
+    _exam(db, exam_id)
+    rows = db.query(QuickNote).filter(QuickNote.exam_id == exam_id).order_by(QuickNote.id.desc())
+    return {"notes": [_quick_json(n) for n in rows]}
+
+
+@router.post("/exams/{exam_id}/quicknotes")
+def add_quick_note(exam_id: int, body: QuickNoteIn, user: User = Depends(ui_user), db: Session = Depends(get_db)):
+    _exam(db, exam_id)
+    if not body.text.strip():
+        raise HTTPException(422, "Write something first.")
+    n = QuickNote(exam_id=exam_id, text=body.text.strip(), context=body.context.strip())
+    db.add(n)
+    db.commit()
+    return _quick_json(n)
+
+
+@router.delete("/quicknotes/{note_id}")
+def delete_quick_note(note_id: int, user: User = Depends(ui_user), db: Session = Depends(get_db)):
+    n = db.get(QuickNote, note_id)
+    if not n:
+        raise HTTPException(404, "Note not found")
+    db.delete(n)
+    db.commit()
+    return {"ok": True}
 
 
 # ---------- library: notes and study material ----------

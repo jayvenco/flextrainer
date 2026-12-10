@@ -10,9 +10,9 @@ from .. import logging_setup
 from ..config import settings
 from ..database import get_db
 from ..deps import client_ip, page_user, session_user
-from ..models import Exam, Material, PracticeSession, StudyNote, User
+from ..models import Exam, Material, PracticeSession, QuickNote, StudyNote, User
 from ..security import hash_password, login_limiter, make_session, verify_password
-from ..services import backup, exams, library, store, study, updates
+from ..services import backup, exams, imports, library, store, study, updates
 from ..templating import render
 
 router = APIRouter(include_in_schema=False)
@@ -159,7 +159,7 @@ def _study_context(db: Session, exam: Exam) -> dict:
         "review_size": study.REVIEW_SIZE,
         "pass_mark": study.PASS_MARK,
         "mastered_streak": study.MASTERED_STREAK,
-        "notes": db.query(StudyNote).filter(StudyNote.exam_id == exam.id).order_by(StudyNote.position).all(),
+        "groups": _chapters(db, exam),
         "counts": {
             "all": len(exam.questions),
             "unseen": sum(1 for q in exam.questions if q.id not in hist),
@@ -181,13 +181,31 @@ def _exam_or_404(db: Session, exam_id: int) -> Exam:
 def cheatsheet_page(exam_id: int, request: Request, user: User = Depends(page_user), db: Session = Depends(get_db)):
     exam = _exam_or_404(db, exam_id)
     marked = [q for q in exam.questions if q.bookmarked]
-    return render(request, "cheatsheet.html", {"user": user, "active": "home", "exam": exam, "questions": marked})
+    quick = db.query(QuickNote).filter(QuickNote.exam_id == exam.id).order_by(QuickNote.id).all()
+    ctx = {"user": user, "active": "home", "exam": exam, "questions": marked, "quick": quick}
+    return render(request, "cheatsheet.html", ctx)
 
 
 @router.get("/exams/{exam_id}/notes")
 def notes_page(exam_id: int, user: User = Depends(page_user), db: Session = Depends(get_db)):
     _exam_or_404(db, exam_id)
-    return RedirectResponse(f"{settings.base_path}/exams/{exam_id}#read", status_code=303)
+    return RedirectResponse(f"{settings.base_path}/exams/{exam_id}/read", status_code=303)
+
+
+def _chapters(db: Session, exam: Exam) -> list[dict]:
+    """Study chapters grouped by exam part, in the order of the owner's list of parts."""
+    wanted = imports.exam_parts(exam)
+    groups: dict[str, list[StudyNote]] = {name: [] for name in wanted}
+    for n in db.query(StudyNote).filter(StudyNote.exam_id == exam.id).order_by(StudyNote.position):
+        groups.setdefault(n.body.get("part") or "General", []).append(n)
+    return [{"part": name, "notes": notes} for name, notes in groups.items() if notes]
+
+
+@router.get("/exams/{exam_id}/read", response_class=HTMLResponse)
+def read_page(exam_id: int, request: Request, user: User = Depends(page_user), db: Session = Depends(get_db)):
+    exam = _exam_or_404(db, exam_id)
+    ctx = {"user": user, "active": "home", "exam": exam, "groups": _chapters(db, exam)}
+    return render(request, "reader.html", ctx)
 
 
 @router.get("/practice/{session_id}", response_class=HTMLResponse)

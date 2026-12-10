@@ -21,10 +21,16 @@
 
   on('#learn-form', 'submit', async (_el, e) => {
     e.preventDefault();
-    await api('POST', `/ui/exams/${id}/learn`, { url: $('#learn-url').value, summarise: $('#learn-summary').checked, questions: $('#learn-questions').checked });
+    await api('POST', `/ui/exams/${id}/parts`, { parts: $('#parts').value });
+    await api('POST', `/ui/exams/${id}/learn`, { url: $('#learn-url').value, chapters: $('#learn-chapters').checked, questions: $('#learn-questions').checked });
     $('#learn-url').value = '';
     toast('Download started. Follow it above.');
     if (ft.refreshImports) ft.refreshImports();
+  });
+
+  on('#parts-form', 'submit', async () => {
+    await api('POST', `/ui/exams/${id}/parts`, { parts: $('#parts').value });
+    toast('Exam parts saved.');
   });
 
   // cheat sheet
@@ -41,6 +47,7 @@
   // study notes
   on('#make-notes', 'click', async (el) => {
     if (el.dataset.replace === '1' && !confirm('Rewrite the study notes? The current notes are replaced.')) return;
+    if ($('#parts')) await api('POST', `/ui/exams/${id}/parts`, { parts: $('#parts').value });
     await api('POST', `/ui/exams/${id}/notes`);
     toast('Writing study notes. This can take a few minutes.');
     if (ft.refreshImports) ft.refreshImports();

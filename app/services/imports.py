@@ -8,6 +8,7 @@ import logging
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..database import SessionLocal
@@ -110,17 +111,35 @@ def _notes_source(db: Session, exam: Exam, progress: Progress) -> str:
     )
 
 
-def _write_notes(db: Session, exam: Exam, progress: Progress) -> tuple[int, str]:
-    text = _notes_source(db, exam, progress)
+def exam_parts(exam: Exam) -> list[str]:
+    return [line.strip(" -•\t") for line in (exam.parts or "").split("\n") if line.strip(" -•\t")][:20]
+
+
+def _add_chapters(db: Session, exam: Exam, text: str, source: str | None, progress: Progress) -> int:
+    """Write study chapters. With a source only the chapters from that source are replaced, else all of them."""
     notes = gpt.write_notes(
-        store.openai_config(db), text, on_chunk=_chunk_progress(progress, "ChatGPT is writing study notes")
+        store.openai_config(db),
+        text,
+        parts=exam_parts(exam),
+        on_chunk=_chunk_progress(progress, "ChatGPT is writing study chapters"),
     )
-    if notes:  # only replace the old notes when there is something new
-        db.query(StudyNote).filter(StudyNote.exam_id == exam.id).delete()
-        for pos, note in enumerate(notes, 1):
-            db.add(StudyNote(exam_id=exam.id, position=pos, title=note["title"], body_json=json.dumps(note)))
-        db.commit()
-    return len(notes), "ChatGPT returned no study notes."
+    if not notes:  # only replace the old chapters when there is something new
+        return 0
+    for old in db.query(StudyNote).filter(StudyNote.exam_id == exam.id):
+        if source is None or old.body.get("source") == source:
+            db.delete(old)
+    db.flush()
+    start = db.query(func.coalesce(func.max(StudyNote.position), 0)).filter(StudyNote.exam_id == exam.id).scalar()
+    for pos, note in enumerate(notes, start + 1):
+        note["source"] = source or ""
+        db.add(StudyNote(exam_id=exam.id, position=pos, title=note["title"], body_json=json.dumps(note)))
+    db.commit()
+    return len(notes)
+
+
+def _write_notes(db: Session, exam: Exam, progress: Progress) -> tuple[int, str]:
+    count = _add_chapters(db, exam, _notes_source(db, exam, progress), None, progress)
+    return count, "ChatGPT returned no study notes."
 
 
 def _summarise(db: Session, exam: Exam, material_id: int, progress: Progress) -> tuple[int, str]:
@@ -186,8 +205,8 @@ def submit_questions(job_id: int, material_id: int) -> None:
     _submit_task(job_id, lambda db, exam, progress: _make_questions(db, exam, material_id, progress))
 
 
-def submit_learn(job_id: int, url: str, summarise: bool, questions: bool) -> None:
-    """Save Microsoft Learn modules as library material, optionally followed by summaries and questions."""
+def submit_learn(job_id: int, url: str, chapters: bool, questions: bool) -> None:
+    """Save Microsoft Learn modules as library material, optionally followed by study chapters and questions."""
 
     def work(db: Session, exam: Exam, progress: Progress) -> tuple[int, str]:
         made = []
@@ -199,10 +218,10 @@ def submit_learn(job_id: int, url: str, summarise: bool, questions: bool) -> Non
             )
             db.add(m)
             db.commit()
-            made.append(m.id)
-        for material_id in made:
-            if summarise:
-                _summarise(db, exam, material_id, progress)
+            made.append((m.id, slug, text))
+        for material_id, slug, text in made:
+            if chapters:
+                _add_chapters(db, exam, text, slug, progress)
             if questions:
                 _make_questions(db, exam, material_id, progress)
         return len(made), "Nothing was downloaded."

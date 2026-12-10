@@ -26,6 +26,7 @@ One container, one SQLite file, no external services required.
 - **Practice**: smart mix (new first, then wrong), unseen only, wrong only or all. The result (✔/✘) is shown the moment
   you submit. Multiple-select questions and open questions (reveal + self-grade) are supported. Sessions are saved and
   can be resumed any time.
+- **Reader and notes**: chapters grouped by exam part, read on the site, with a floating button to jot down notes per exam.
 - **Study material from your own files or Microsoft Learn**: summaries, study notes and practice questions written by ChatGPT.
 - **Study tools**: review rounds with spaced repetition, exam simulations with a 70% pass mark and history, bookmarks with a
   printable cheat sheet and your own notes, ChatGPT-written study notes, and a Dutch/original switch while practising.
